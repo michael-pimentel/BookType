@@ -122,7 +122,7 @@ export async function getIncomingFriendRequests(
     `)
     .eq('friend_id', userId)
     .eq('status', 'pending')
-    .eq('requested_by', 'user_id') // Only requests where user is the recipient
+    .neq('requested_by', userId) // Only requests where user is the recipient, not the requester
 
   if (error) {
     console.error('Error fetching incoming friend requests:', error)
