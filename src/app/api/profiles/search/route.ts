@@ -8,7 +8,7 @@ import { ApiResponse, SearchUsersResponse } from '@/types/api'
 import { requireAuth } from '@/lib/middleware/auth'
 import { searchProfiles } from '@/lib/db/profiles'
 import { getFriendship } from '@/lib/db/friends'
-import { validatePagination } from '@/lib/utils/validation'
+import { validatePagination } from '@/lib/validation'
 
 export async function GET(request: NextRequest) {
   try {

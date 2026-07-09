@@ -13,7 +13,7 @@ import {
   getUserRank,
   getFriendsLeaderboard
 } from '@/lib/db/leaderboard'
-import { validatePagination } from '@/lib/utils/validation'
+import { validatePagination } from '@/lib/validation'
 
 export async function GET(request: NextRequest) {
   try {

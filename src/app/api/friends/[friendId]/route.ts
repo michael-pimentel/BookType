@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { ApiResponse } from '@/types/api'
 import { requireAuth } from '@/lib/middleware/auth'
 import { removeFriend } from '@/lib/db/friends'
-import { isValidUUID } from '@/lib/utils/validation'
+import { isValidUUID } from '@/lib/validation'
 
 export async function DELETE(
   request: NextRequest,

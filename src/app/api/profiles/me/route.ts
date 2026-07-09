@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { ApiResponse, ProfileResponse, UpdateProfileRequest } from '@/types/api'
 import { requireAuth } from '@/lib/middleware/auth'
 import { getProfileWithStats, updateProfile, getProfileByUsername } from '@/lib/db/profiles'
-import { validateUsername, sanitizeString } from '@/lib/utils/validation'
+import { validateUsername, sanitizeString } from '@/lib/validation'
 
 export async function GET(request: NextRequest) {
   try {

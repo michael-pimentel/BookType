@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { ApiResponse, GetFriendRequestsResponse, FriendRequestRequest, FriendRequestResponse } from '@/types/api'
 import { requireAuth } from '@/lib/middleware/auth'
 import { getIncomingFriendRequests, getOutgoingFriendRequests, sendFriendRequest } from '@/lib/db/friends'
-import { isValidUUID } from '@/lib/utils/validation'
+import { isValidUUID } from '@/lib/validation'
 
 // GET - Get all friend requests
 export async function GET(request: NextRequest) {
