@@ -3,7 +3,7 @@
 // Reusable functions for friend operations
 // ============================================
 
-import { createServerClient } from '@/lib/supabase'
+import { createServerSupabase } from '@/lib/supabase-server'
 import { Friend, FriendInsert } from '@/types/database'
 import { Profile } from '@/types/database'
 
@@ -14,7 +14,7 @@ export async function areFriends(
   userId: string,
   friendId: string
 ): Promise<boolean> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .rpc('are_friends', {
@@ -37,7 +37,7 @@ export async function getFriendship(
   userId: string,
   friendId: string
 ): Promise<Friend | null> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .from('friends')
@@ -64,7 +64,7 @@ export async function getFriends(
   userId: string,
   status: 'pending' | 'accepted' | 'blocked' = 'accepted'
 ): Promise<Array<Friend & { friend_profile: Profile }>> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   // Get friends where user is user_id
   const { data: friendsAsUser, error: error1 } = await supabase
@@ -112,7 +112,7 @@ export async function getFriends(
 export async function getIncomingFriendRequests(
   userId: string
 ): Promise<Array<Friend & { user_profile: Profile }>> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .from('friends')
@@ -138,7 +138,7 @@ export async function getIncomingFriendRequests(
 export async function getOutgoingFriendRequests(
   userId: string
 ): Promise<Array<Friend & { friend_profile: Profile }>> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .from('friends')
@@ -165,7 +165,7 @@ export async function sendFriendRequest(
   userId: string,
   friendId: string
 ): Promise<Friend | null> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   // Check if friendship already exists
   const existing = await getFriendship(userId, friendId)
@@ -201,7 +201,7 @@ export async function acceptFriendRequest(
   friendshipId: string,
   userId: string
 ): Promise<Friend | null> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   // Verify the request exists and user is the recipient
   const friendship = await supabase
@@ -243,7 +243,7 @@ export async function removeFriendRequest(
   friendshipId: string,
   userId: string
 ): Promise<boolean> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   // Verify user is involved in the friendship
   const friendship = await supabase
@@ -283,7 +283,7 @@ export async function removeFriend(
   userId: string,
   friendId: string
 ): Promise<boolean> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { error } = await supabase
     .from('friends')

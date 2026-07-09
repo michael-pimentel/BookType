@@ -30,3 +30,17 @@ export function createAnonSupabase() {
     auth: { persistSession: false },
   })
 }
+
+// SSR-aware client that can also persist refreshed session cookies.
+// Only call this from Route Handlers / Server Actions — Server Components
+// cannot write cookies and will throw if the underlying client tries to.
+export async function createRouteHandlerSupabase() {
+  const cookieStore = await cookies()
+  return createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    cookies: {
+      get(name) { return cookieStore.get(name)?.value },
+      set(name, value, options) { cookieStore.set(name, value, options) },
+      remove(name) { cookieStore.delete(name) },
+    },
+  })
+}

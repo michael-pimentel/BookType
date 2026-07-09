@@ -5,8 +5,10 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { ApiResponse } from '@/types/api'
+import { Progress } from '@/types/database'
 import { requireAuth } from '@/lib/middleware/auth'
-import { createServerClient } from '@/lib/supabase'
+import { createServerSupabase } from '@/lib/supabase-server'
+import { getLeaderboardEntry, updateLeaderboardEntry } from '@/lib/db/leaderboard'
 
 interface ProgressRequest {
   bookId: string
@@ -48,8 +50,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const supabase = createServerClient()
-    
+    const supabase = await createServerSupabase()
+
     // Upsert progress
     const { data, error } = await supabase
       .from('progress')
@@ -77,45 +79,21 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // If completed, update leaderboard
+    // If completed, increment books_completed on the leaderboard entry
+    // Note: WPM calculation would ideally come from typing_sessions — for now
+    // we only increment books_completed, matching prior behavior.
     if (body.completed) {
-      // Get current leaderboard entry
-      const { data: leaderboard } = await supabase
-        .from('leaderboard')
-        .select('*')
-        .eq('user_id', userId)
-        .single()
+      const current = await getLeaderboardEntry(userId)
+      const newBooksCompleted = (current?.books_completed ?? 0) + 1
 
-      if (leaderboard) {
-        // Increment books completed
-        const newBooksCompleted = (leaderboard.books_completed || 0) + 1
-
-        // Update leaderboard (trigger will recalculate overall_score)
-        const { error: leaderboardError } = await supabase
-          .from('leaderboard')
-          .update({
-            books_completed: newBooksCompleted,
-            // Note: WPM calculation would ideally come from typing_sessions
-            // For now, we only increment books_completed
-          })
-          .eq('user_id', userId)
-
-        if (leaderboardError) {
-          console.error('Error updating leaderboard:', leaderboardError)
-          // Don't fail the request if leaderboard update fails
-        }
-      } else {
-        // Create leaderboard entry if it doesn't exist
-        await supabase
-          .from('leaderboard')
-          .insert({
-            user_id: userId,
-            books_completed: 1
-          })
+      const updated = await updateLeaderboardEntry(userId, { books_completed: newBooksCompleted })
+      if (!updated) {
+        console.error('Error updating leaderboard for user', userId)
+        // Don't fail the request if leaderboard update fails
       }
     }
 
-    return NextResponse.json<ApiResponse<any>>(
+    return NextResponse.json<ApiResponse<Progress>>(
       {
         success: true,
         error: null,

@@ -3,7 +3,7 @@
 // Reusable functions for profile operations
 // ============================================
 
-import { createServerClient } from '@/lib/supabase'
+import { createServerSupabase } from '@/lib/supabase-server'
 import { Profile, ProfileInsert, ProfileUpdate } from '@/types/database'
 import { ProfileWithStats } from '@/types/database'
 
@@ -11,7 +11,7 @@ import { ProfileWithStats } from '@/types/database'
  * Get profile by user ID
  */
 export async function getProfile(userId: string): Promise<Profile | null> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .from('profiles')
@@ -33,7 +33,7 @@ export async function getProfile(userId: string): Promise<Profile | null> {
 export async function getProfileWithStats(
   userId: string
 ): Promise<ProfileWithStats | null> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .from('profiles')
@@ -71,7 +71,7 @@ export async function getProfileWithStats(
 export async function getProfileByUsername(
   username: string
 ): Promise<Profile | null> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .from('profiles')
@@ -93,7 +93,7 @@ export async function getProfileByUsername(
 export async function upsertProfile(
   profile: ProfileInsert
 ): Promise<Profile | null> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .from('profiles')
@@ -116,7 +116,7 @@ export async function updateProfile(
   userId: string,
   updates: ProfileUpdate
 ): Promise<Profile | null> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .from('profiles')
@@ -140,7 +140,7 @@ export async function searchProfiles(
   query: string,
   limit: number = 10
 ): Promise<Profile[]> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const searchTerm = `%${query}%`
   
@@ -162,7 +162,7 @@ export async function searchProfiles(
  * Update last login timestamp
  */
 export async function updateLastLogin(userId: string): Promise<void> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   await supabase
     .from('profiles')

@@ -3,7 +3,7 @@
 // Reusable functions for leaderboard operations
 // ============================================
 
-import { createServerClient } from '@/lib/supabase'
+import { createServerSupabase } from '@/lib/supabase-server'
 import { Leaderboard, LeaderboardInsert, LeaderboardUpdate } from '@/types/database'
 import { LeaderboardWithProfile } from '@/types/database'
 
@@ -13,7 +13,7 @@ import { LeaderboardWithProfile } from '@/types/database'
 export async function getLeaderboardEntry(
   userId: string
 ): Promise<Leaderboard | null> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .from('leaderboard')
@@ -53,7 +53,7 @@ export async function updateLeaderboardEntry(
   userId: string,
   updates: LeaderboardUpdate
 ): Promise<Leaderboard | null> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   // Get existing entry to merge updates
   const existing = await getLeaderboardEntry(userId)
@@ -109,7 +109,7 @@ export async function getTopUsersByBooks(
   limit: number = 10,
   offset: number = 0
 ): Promise<LeaderboardWithProfile[]> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .from('leaderboard')
@@ -139,7 +139,7 @@ export async function getTopUsersByWpm(
   limit: number = 10,
   offset: number = 0
 ): Promise<LeaderboardWithProfile[]> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .from('leaderboard')
@@ -169,7 +169,7 @@ export async function getTopUsersByOverall(
   limit: number = 10,
   offset: number = 0
 ): Promise<LeaderboardWithProfile[]> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .from('leaderboard')
@@ -196,7 +196,7 @@ export async function getTopUsersByOverall(
  * Get user rank by overall score
  */
 export async function getUserRank(userId: string): Promise<number | null> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   const { data, error } = await supabase
     .rpc('get_user_rank', { p_user_id: userId })
@@ -218,7 +218,7 @@ export async function updateLeaderboardAfterCompletion(
   charsTyped: number,
   durationSeconds: number
 ): Promise<Leaderboard | null> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   // Get current entry
   const current = await getLeaderboardEntry(userId)
@@ -250,7 +250,7 @@ export async function getFriendsLeaderboard(
   type: 'books' | 'wpm' | 'overall',
   limit: number = 10
 ): Promise<LeaderboardWithProfile[]> {
-  const supabase = createServerClient()
+  const supabase = await createServerSupabase()
   
   // First get user's friends
   const { data: friends, error: friendsError } = await supabase
