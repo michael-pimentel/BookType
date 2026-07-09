@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase'
 
 interface AuthContextType {
   user: User | null
+  username: string | null
   loading: boolean
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string) => Promise<{ data: { session: any } | null }>
@@ -17,13 +18,27 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
+  const [username, setUsername] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+
+  // The profiles.username is the source of truth for profile URLs — it can
+  // diverge from the email (especially for Google OAuth users), so it's
+  // fetched once per session rather than derived from user.email.
+  const loadUsername = async (userId: string | undefined) => {
+    if (!userId) {
+      setUsername(null)
+      return
+    }
+    const { data } = await supabase.from('profiles').select('username').eq('id', userId).single()
+    setUsername(data?.username ?? null)
+  }
 
   useEffect(() => {
     // Get initial session
     const getInitialSession = async () => {
       const { data: { session } } = await supabase.auth.getSession()
       setUser(session?.user ?? null)
+      await loadUsername(session?.user?.id)
       setLoading(false)
     }
 
@@ -33,6 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
         setUser(session?.user ?? null)
+        await loadUsername(session?.user?.id)
         setLoading(false)
       }
     )
@@ -74,6 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const value = {
     user,
+    username,
     loading,
     signIn,
     signUp,

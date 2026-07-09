@@ -26,7 +26,7 @@ import {
 } from 'lucide-react'
 
 export default function Header() {
-  const { user, signOut } = useAuth()
+  const { user, username, signOut } = useAuth()
   const router = useRouter()
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false)
   const [loadingSignOut, setLoadingSignOut] = useState(false)
@@ -141,16 +141,18 @@ export default function Header() {
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link
-                    href={`/profile/${user.email?.split('@')[0] || user.id || 'profile'}`}
-                    className="cursor-pointer focus:bg-accent"
-                    aria-label="Go to Profile"
-                  >
-                    <User className="mr-2 h-4 w-4" aria-hidden="true" />
-                    <span>Profile</span>
-                  </Link>
-                </DropdownMenuItem>
+                {username && (
+                  <DropdownMenuItem asChild>
+                    <Link
+                      href={`/profile/${username}`}
+                      className="cursor-pointer focus:bg-accent"
+                      aria-label="Go to Profile"
+                    >
+                      <User className="mr-2 h-4 w-4" aria-hidden="true" />
+                      <span>Profile</span>
+                    </Link>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem asChild>
                   <Link
                     href="/settings"
