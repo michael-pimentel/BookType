@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { ApiResponse, ProfileResponse, UpdateProfileRequest } from '@/types/api'
+import { ProfileUpdate } from '@/types/database'
 import { requireAuth } from '@/lib/middleware/auth'
 import { getProfileWithStats, updateProfile, getProfileByUsername } from '@/lib/db/profiles'
 import { validateUsername, sanitizeString } from '@/lib/validation'
@@ -78,7 +79,7 @@ export async function PATCH(request: NextRequest) {
     const userId = authResult.id
     const body: UpdateProfileRequest = await request.json()
 
-    const updates: any = {}
+    const updates: ProfileUpdate = {}
 
     // Validate and update username if provided
     if (body.username !== undefined) {

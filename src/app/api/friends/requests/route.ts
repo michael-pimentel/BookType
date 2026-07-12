@@ -141,12 +141,12 @@ export async function POST(request: NextRequest) {
       },
       { status: 201 }
     )
-  } catch (error: any) {
+  } catch (error) {
     console.error('Send friend request error:', error)
     return NextResponse.json<ApiResponse<FriendRequestResponse>>(
       {
         success: false,
-        error: error.message || 'Internal server error',
+        error: error instanceof Error ? error.message : 'Internal server error',
         data: null
       },
       { status: 500 }

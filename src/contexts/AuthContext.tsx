@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState } from 'react'
-import { User } from '@supabase/supabase-js'
+import { Session, User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 
 interface AuthContextType {
@@ -9,7 +9,7 @@ interface AuthContextType {
   username: string | null
   loading: boolean
   signIn: (email: string, password: string) => Promise<void>
-  signUp: (email: string, password: string) => Promise<{ data: { session: any } | null }>
+  signUp: (email: string, password: string) => Promise<{ data: { session: Session | null } | null }>
   signOut: () => Promise<void>
   signInWithGoogle: () => Promise<void>
 }

@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { ApiResponse, GetLeaderboardResponse, GetLeaderboardRequest } from '@/types/api'
+import { LeaderboardWithProfile } from '@/types/database'
 import { requireAuth } from '@/lib/middleware/auth'
 import {
   getTopUsersByBooks,
@@ -35,7 +36,7 @@ export async function GET(request: NextRequest) {
     const { limit: validatedLimit, offset: validatedOffset } = validatePagination(limit, offset)
 
     // Get leaderboard entries
-    let entries: any[]
+    let entries: LeaderboardWithProfile[]
 
     if (friendsOnly) {
       // Get friends-only leaderboard

@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { ApiResponse, UpdateLeaderboardRequest } from '@/types/api'
+import { LeaderboardUpdate } from '@/types/database'
 import { requireAuth } from '@/lib/middleware/auth'
 import { updateLeaderboardEntry } from '@/lib/db/leaderboard'
 
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
     const body: UpdateLeaderboardRequest = await request.json()
 
     // Prepare updates
-    const updates: any = {}
+    const updates: LeaderboardUpdate = {}
     
     if (body.booksCompleted !== undefined) {
       updates.books_completed = body.booksCompleted
