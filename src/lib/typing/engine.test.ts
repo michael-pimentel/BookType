@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest'
+import { TypingEngine, MAX_ERROR_RUN, MAX_GAP_MS } from './engine'
+
+const make = (text: string, startPos = 0, offset = 0, total = offset + text.length) =>
+  new TypingEngine({ text, offset, total, startPos })
+
+function typeAll(e: TypingEngine, s: string, t0 = 0, step = 100) {
+  let t = t0
+  for (const ch of s) { e.insert(ch, t); t += step }
+  return t
+}
+
+describe('TypingEngine', () => {
+  it('computes net WPM from active time', () => {
+    // 50 chars at 100ms apart = 49 gaps * 100ms = 4.9s -> 10 words / (4.9/60) min
+    const text = 'a'.repeat(50)
+    const e = make(text)
+    typeAll(e, text)
+    const s = e.stats()
+    expect(s.charsTyped).toBe(50)
+    expect(s.activeMs).toBe(4900)
+    expect(s.wpm).toBeCloseTo(10 / (4.9 / 60), 5)
+    expect(s.accuracy).toBe(100)
+  })
+
+  it('caps long pauses so idle time is not counted', () => {
+    const e = make('abcdef')
+    e.insert('a', 0)
+    e.insert('b', 100)
+    e.insert('c', 60_000) // walked away for a minute
+    expect(e.activeMs).toBe(100 + MAX_GAP_MS)
+  })
+
+  it('counts mistakes against accuracy even after they are fixed', () => {
+    const e = make('hello')
+    e.insert('h', 0)
+    e.insert('x', 100) // wrong
+    expect(e.verified).toBe(1)
+    expect(e.stats().uncorrected).toBe(1)
+    e.backspace(200)
+    expect(e.stats().uncorrected).toBe(0)
+    typeAll(e, 'ello', 300)
+    const s = e.stats()
+    expect(e.verified).toBe(5)
+    expect(e.finished).toBe(true)
+    expect(s.keystrokes).toBe(6)
+    expect(s.errors).toBe(1)
+    expect(s.accuracy).toBeCloseTo((5 / 6) * 100)
+  })
+
+  it('verified position stops at the first uncorrected mistake', () => {
+    const e = make('the cat sat')
+    typeAll(e, 'the cXt sat')
+    expect(e.cursor).toBe(11)
+    expect(e.verified).toBe(5)
+    expect(e.finished).toBe(false)
+  })
+
+  it('blocks typing too far past a mistake', () => {
+    const e = make('abcdefghijklmnopqrstuvwxyz')
+    e.insert('X', 0)
+    for (let i = 1; i < MAX_ERROR_RUN; i++) expect(e.insert('b', i * 100)).toBe('ok')
+    expect(e.blocked).toBe(true)
+    expect(e.insert('z', 10_000)).toBe('blocked')
+  })
+
+  it('cannot backspace into a previous session', () => {
+    const e = make('hello world', 6)
+    expect(e.backspace(0)).toBe(false)
+    e.insert('w', 0)
+    expect(e.backspace(100)).toBe(true)
+    expect(e.backspace(200)).toBe(false)
+    expect(e.cursor).toBe(6)
+  })
+
+  it('accepts folded characters and space for a paragraph break', () => {
+    const e = make('café “ok”\nend')
+    typeAll(e, 'cafe "ok" end')
+    expect(e.stats().errors).toBe(0)
+    expect(e.finished).toBe(true)
+  })
+
+  it('deleteWord removes the last word', () => {
+    const e = make('one two three')
+    typeAll(e, 'one twx')
+    e.deleteWord(1000)
+    expect(e.cursor).toBe(4)
+    expect(e.stats().uncorrected).toBe(0)
+  })
+
+  it('works on a loaded slice and asks for more text at the edge', () => {
+    const e = make('world', 6, 6, 20)
+    typeAll(e, 'world')
+    expect(e.insert('!', 1000)).toBe('need-text')
+    e.appendText(' and more text')
+    expect(e.insert(' ', 1100)).toBe('ok')
+    expect(e.charAt(12)).toBe('a')
+    expect(e.slice(6, 11)).toBe('world')
+  })
+
+  it('reports no WPM until there is enough data', () => {
+    const e = make('abc')
+    e.insert('a', 0)
+    expect(e.stats().wpm).toBeNull()
+  })
+})

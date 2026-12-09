@@ -1,110 +1,108 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState } from 'react'
-import { Session, User } from '@supabase/supabase-js'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
+import { useToast } from '@/hooks/use-toast'
+import type { Profile } from '@/types'
 
 interface AuthContextType {
   user: User | null
-  username: string | null
+  profile: Profile | null
   loading: boolean
-  signIn: (email: string, password: string) => Promise<void>
-  signUp: (email: string, password: string) => Promise<{ data: { session: Session | null } | null }>
+  refreshProfile: () => Promise<void>
   signOut: () => Promise<void>
-  signInWithGoogle: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null)
-  const [username, setUsername] = useState<string | null>(null)
+export const INVITE_COOKIE = 'bt_invite'
+
+function readCookie(name: string): string | null {
+  const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'))
+  return m ? decodeURIComponent(m[1]) : null
+}
+
+export function AuthProvider({
+  children,
+  initialUser,
+}: {
+  children: React.ReactNode
+  initialUser: User | null
+}) {
+  const router = useRouter()
+  const { toast } = useToast()
+  const [user, setUser] = useState<User | null>(initialUser)
+  const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
 
-  // The profiles.username is the source of truth for profile URLs — it can
-  // diverge from the email (especially for Google OAuth users), so it's
-  // fetched once per session rather than derived from user.email.
-  const loadUsername = async (userId: string | undefined) => {
+  const loadProfile = useCallback(async (userId: string | undefined) => {
     if (!userId) {
-      setUsername(null)
+      setProfile(null)
       return
     }
-    const { data } = await supabase.from('profiles').select('username').eq('id', userId).single()
-    setUsername(data?.username ?? null)
-  }
-
-  useEffect(() => {
-    // Get initial session
-    const getInitialSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      setUser(session?.user ?? null)
-      await loadUsername(session?.user?.id)
-      setLoading(false)
-    }
-
-    getInitialSession()
-
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        setUser(session?.user ?? null)
-        await loadUsername(session?.user?.id)
-        setLoading(false)
-      }
-    )
-
-    return () => subscription.unsubscribe()
+    const { data } = await supabase
+      .from('profiles')
+      .select('id, username, display_name, avatar_url, bio, created_at')
+      .eq('id', userId)
+      .maybeSingle()
+    setProfile(data ?? null)
   }, [])
 
-  const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    })
-    if (error) throw error
-  }
+  useEffect(() => {
+    loadProfile(initialUser?.id).finally(() => setLoading(false))
 
-  const signUp = async (email: string, password: string) => {
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-    })
-    if (error) throw error
-    return { data }
-  }
-
-  const signOut = async () => {
-    const { error } = await supabase.auth.signOut()
-    if (error) throw error
-  }
-
-  const signInWithGoogle = async () => {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      const next = session?.user ?? null
+      setUser((prev) => {
+        // Re-render server components when the signed-in user changes
+        if ((prev?.id ?? null) !== (next?.id ?? null)) router.refresh()
+        return next
+      })
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED' || event === 'INITIAL_SESSION') {
+        // defer: don't call Supabase inside the auth callback
+        setTimeout(() => loadProfile(next?.id), 0)
       }
     })
-    if (error) throw error
-  }
+    return () => subscription.unsubscribe()
+  }, [initialUser?.id, loadProfile, router])
 
-  const value = {
-    user,
-    username,
-    loading,
-    signIn,
-    signUp,
-    signOut,
-    signInWithGoogle,
-  }
+  // Accept a pending friend invite once signed in
+  useEffect(() => {
+    if (!user) return
+    const inviter = readCookie(INVITE_COOKIE)
+    if (!inviter) return
+    document.cookie = `${INVITE_COOKIE}=; Max-Age=0; path=/`
+    supabase.rpc('accept_invite', { p_inviter_username: inviter }).then(({ data }) => {
+      const res = data as { ok: boolean; displayName?: string } | null
+      if (res?.ok) {
+        toast({ title: `You and ${res.displayName} are now friends`, description: 'Compare your progress on the leaderboard.' })
+      }
+    })
+  }, [user, toast])
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut()
+    setUser(null)
+    setProfile(null)
+    router.push('/')
+    router.refresh()
+  }, [router])
+
+  return (
+    <AuthContext.Provider
+      value={{ user, profile, loading, refreshProfile: () => loadProfile(user?.id), signOut }}
+    >
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
 export function useAuth() {
-  const context = useContext(AuthContext)
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider')
-  }
-  return context
+  const ctx = useContext(AuthContext)
+  if (!ctx) throw new Error('useAuth must be used within an AuthProvider')
+  return ctx
 }

@@ -1,46 +1,64 @@
+import type { Metadata } from 'next'
 import { unstable_cache } from 'next/cache'
 import { createAnonSupabase, getServerUser } from '@/lib/supabase-server'
-import LibraryClient from './LibraryClient'
+import type { BookSummary, ProgressRow } from '@/types'
+import { BOOK_COLUMNS, PAGE_SIZE } from '@/lib/books'
+import LibraryClient, { type ContinueItem } from './LibraryClient'
 
-// Public book list — cached for 5 min, shared across all users
-const getPopularBooks = unstable_cache(
+export const metadata: Metadata = { title: 'Library' }
+
+
+// Public catalogue: same for everyone, cached briefly.
+const getFirstPage = unstable_cache(
   async () => {
     const db = createAnonSupabase()
-    const [{ data: books }, { count }] = await Promise.all([
-      db
-        .from('books')
-        .select('id, title, author, created_by, created_at, updated_at')
-        .order('title')
-        .limit(24),
-      db.from('books').select('*', { count: 'exact', head: true }),
-    ])
-    return { books: books ?? [], count: count ?? 0 }
+    const { data, count } = await db
+      .from('books')
+      .select(BOOK_COLUMNS, { count: 'exact' })
+      .eq('is_public', true)
+      .order('title')
+      .range(0, PAGE_SIZE - 1)
+    return { books: (data ?? []) as BookSummary[], count: count ?? 0 }
   },
-  ['popular-books'],
-  { revalidate: 300 }
+  ['library-first-page'],
+  { revalidate: 120, tags: ['books'] }
 )
 
 export default async function LibraryPage() {
-  // Fetch auth + public books in parallel — no sequential waterfalls
-  const [{ supabase, user }, { books: popularBooks, count: totalCount }] = await Promise.all([
-    getServerUser(),
-    getPopularBooks(),
-  ])
+  const [{ supabase, user }, catalogue] = await Promise.all([getServerUser(), getFirstPage()])
 
-  // User progress is personal — fetch only when authenticated
-  const { data: progressData } = user
-    ? await supabase
+  let progress: (ProgressRow & { book: BookSummary | null })[] = []
+  let myBooks: BookSummary[] = []
+
+  if (user) {
+    const [p, mine] = await Promise.all([
+      supabase
         .from('progress')
-        .select('book_id, chars_typed, completed')
+        .select(`book_id, position, completed, times_completed, updated_at, book:books(${BOOK_COLUMNS})`)
         .eq('user_id', user.id)
-    : { data: [] }
+        .order('updated_at', { ascending: false })
+        .limit(200),
+      supabase.from('books').select(BOOK_COLUMNS).eq('created_by', user.id).eq('is_public', false).order('created_at', { ascending: false }),
+    ])
+    progress = (p.data ?? []) as unknown as typeof progress
+    myBooks = (mine.data ?? []) as BookSummary[]
+  }
+
+  const continueItems: ContinueItem[] = progress
+    .filter((p) => p.book)
+    .map((p) => ({
+      ...p.book!,
+      progress: { position: p.position, completed: p.completed, times_completed: p.times_completed },
+      updated_at: p.updated_at,
+    }))
 
   return (
     <LibraryClient
-      initialBooks={popularBooks}
-      initialProgress={progressData ?? []}
-      totalCount={totalCount}
-      userId={user?.id ?? null}
+      signedIn={!!user}
+      initialBooks={catalogue.books}
+      totalCount={catalogue.count}
+      continueItems={continueItems}
+      myBooks={myBooks}
     />
   )
 }

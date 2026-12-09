@@ -41,3 +41,5 @@ next-env.d.ts
 *.swp
 *.swo
 *~
+supabase/backup-*/
+/.next-build/

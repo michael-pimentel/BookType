@@ -1,8 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -13,188 +13,122 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useAuth } from '@/contexts/AuthContext'
-import { AuthModal } from './AuthModal'
-import {
-  BookOpen,
-  Library,
-  Users,
-  Trophy,
-  User,
-  Settings,
-  LogOut,
-  Menu,
-} from 'lucide-react'
+import { UserAvatar } from '@/components/UserAvatar'
+import { cn } from '@/lib/utils'
+import { BookOpen, Library, Users, Trophy, User, Settings, LogOut, Menu, X } from 'lucide-react'
+
+const NAV = [
+  { href: '/library', label: 'Library', icon: Library },
+  { href: '/leaderboard', label: 'Leaderboard', icon: Trophy },
+  { href: '/friends', label: 'Friends', icon: Users },
+]
 
 export default function Header() {
-  const { user, username, signOut } = useAuth()
-  const router = useRouter()
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false)
-  const [loadingSignOut, setLoadingSignOut] = useState(false)
+  const { user, profile, signOut } = useAuth()
+  const pathname = usePathname()
+  const [menuOpen, setMenuOpen] = useState(false)
 
-  const handleSignOut = async () => {
-    setLoadingSignOut(true)
-    try {
-      await signOut()
-      router.push('/')
-    } catch (error) {
-      console.error('Sign out error:', error)
-    } finally {
-      setLoadingSignOut(false)
-    }
-  }
+  useEffect(() => setMenuOpen(false), [pathname])
+
+  const name = profile?.display_name || profile?.username || user?.email?.split('@')[0]
+  const loginHref = `/login?next=${encodeURIComponent(pathname || '/library')}`
 
   return (
-    <>
-    <header className="fixed top-0 z-50 w-full border-b bg-white/80 backdrop-blur-sm shadow-sm">
+    <header className="fixed top-0 z-50 w-full border-b bg-white/85 backdrop-blur supports-[backdrop-filter]:bg-white/70">
       <div className="container mx-auto flex h-16 items-center justify-between px-4">
-        {/* Logo/Title on the left */}
-        <Link
-          href="/"
-          className="flex items-center space-x-2 transition-opacity hover:opacity-80 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded-sm"
-          aria-label="BookType Home"
-        >
-          <BookOpen className="h-8 w-8 text-blue-600" aria-hidden="true" />
-          <span className="text-2xl font-bold text-gray-900">
-            BookType
-          </span>
+        <Link href={user ? '/library' : '/'} className="flex items-center gap-2 rounded-sm" aria-label="BookType home">
+          <BookOpen className="h-7 w-7 text-primary" aria-hidden="true" />
+          <span className="text-xl font-bold tracking-tight text-gray-900">BookType</span>
         </Link>
 
-        {/* Navigation links and profile - on the right */}
-        <nav className="flex items-center gap-2 sm:gap-4" aria-label="Main navigation">
-          {/* Navigation Links */}
+        <nav className="flex items-center gap-1 sm:gap-2" aria-label="Main navigation">
           <div className="hidden md:flex items-center gap-1">
-            <Link
-              href="/library"
-              className="px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded-sm"
-              aria-label="Go to Library"
-            >
-              <span className="flex items-center gap-2">
-                <Library className="h-4 w-4" aria-hidden="true" />
-                Library
-              </span>
-            </Link>
-            <Link
-              href="/friends"
-              className="px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded-sm"
-              aria-label="Go to Friends"
-            >
-              <span className="flex items-center gap-2">
-                <Users className="h-4 w-4" aria-hidden="true" />
-                Friends
-              </span>
-            </Link>
-            <Link
-              href="/leaderboard"
-              className="px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded-sm"
-              aria-label="Go to Leaderboard"
-            >
-              <span className="flex items-center gap-2">
-                <Trophy className="h-4 w-4" aria-hidden="true" />
-                Leaderboard
-              </span>
-            </Link>
+            {NAV.map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                className={cn(
+                  'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:text-foreground hover:bg-accent',
+                  pathname?.startsWith(href) ? 'text-foreground' : 'text-muted-foreground'
+                )}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {label}
+              </Link>
+            ))}
           </div>
 
-          {/* Mobile menu button */}
-          <div className="md:hidden">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="md:hidden"
-              aria-label="Toggle navigation menu"
-              aria-expanded="false"
-            >
-              <Menu className="h-5 w-5" aria-hidden="true" />
-            </Button>
-          </div>
-
-          {/* Profile Dropdown or Sign In */}
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  className="relative h-10 w-10 rounded-full focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-                  aria-label="User account menu"
-                  aria-haspopup="true"
-                >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-                    <User className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <span className="sr-only">Open user menu</span>
+                <Button variant="ghost" className="h-10 w-10 rounded-full p-0" aria-label="Account menu">
+                  <UserAvatar name={name} url={profile?.avatar_url} />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent
-                className="w-56"
-                align="end"
-                forceMount
-                aria-label="User menu"
-              >
+              <DropdownMenuContent className="w-56" align="end">
                 <DropdownMenuLabel className="font-normal">
-                  <div className="flex flex-col space-y-1">
-                    <p className="text-sm font-medium leading-none">
-                      {user.email?.split('@')[0] || 'User'}
-                    </p>
-                    <p className="text-xs leading-none text-muted-foreground">
-                      {user.email}
-                    </p>
-                  </div>
+                  <p className="text-sm font-medium leading-none truncate">{name}</p>
+                  {profile && <p className="mt-1 text-xs text-muted-foreground truncate">@{profile.username}</p>}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {username && (
+                {profile && (
                   <DropdownMenuItem asChild>
-                    <Link
-                      href={`/profile/${username}`}
-                      className="cursor-pointer focus:bg-accent"
-                      aria-label="Go to Profile"
-                    >
-                      <User className="mr-2 h-4 w-4" aria-hidden="true" />
-                      <span>Profile</span>
+                    <Link href={`/profile/${profile.username}`} className="cursor-pointer">
+                      <User className="mr-2 h-4 w-4" /> Profile & stats
                     </Link>
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem asChild>
-                  <Link
-                    href="/settings"
-                    className="cursor-pointer focus:bg-accent"
-                    aria-label="Go to Settings"
-                  >
-                    <Settings className="mr-2 h-4 w-4" aria-hidden="true" />
-                    <span>Settings</span>
+                  <Link href="/settings" className="cursor-pointer">
+                    <Settings className="mr-2 h-4 w-4" /> Settings
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={handleSignOut}
-                  disabled={loadingSignOut}
-                  className="cursor-pointer text-destructive focus:bg-destructive focus:text-destructive-foreground"
-                  aria-label="Sign out"
-                >
-                  <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
-                  <span>Sign out</span>
+                <DropdownMenuItem onClick={signOut} className="cursor-pointer text-destructive focus:text-destructive">
+                  <LogOut className="mr-2 h-4 w-4" /> Sign out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <Button
-              onClick={() => setIsAuthModalOpen(true)}
-              variant="default"
-              className="focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-              aria-label="Sign in to your account"
-            >
-              <User className="mr-2 h-4 w-4" aria-hidden="true" />
-              Sign In
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button asChild variant="ghost" className="hidden sm:inline-flex">
+                <Link href={loginHref}>Sign in</Link>
+              </Button>
+              <Button asChild>
+                <Link href="/login?mode=signup">Sign up free</Link>
+              </Button>
+            </div>
           )}
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="md:hidden"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </Button>
         </nav>
       </div>
 
+      {menuOpen && (
+        <div className="md:hidden border-t bg-white">
+          <div className="container mx-auto flex flex-col px-4 py-2">
+            {NAV.map(({ href, label, icon: Icon }) => (
+              <Link key={href} href={href} className="flex items-center gap-3 rounded-md px-2 py-3 text-sm font-medium hover:bg-accent">
+                <Icon className="h-4 w-4" /> {label}
+              </Link>
+            ))}
+            {!user && (
+              <Link href={loginHref} className="flex items-center gap-3 rounded-md px-2 py-3 text-sm font-medium hover:bg-accent">
+                <User className="h-4 w-4" /> Sign in
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
     </header>
-
-    <AuthModal
-      isOpen={isAuthModalOpen}
-      onClose={() => setIsAuthModalOpen(false)}
-    />
-    </>
   )
 }

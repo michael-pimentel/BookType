@@ -1,15 +1,36 @@
-import { NextResponse } from 'next/server'
-import type { NextRequest } from 'next/server'
-import { createRouteHandlerSupabase } from '@/lib/supabase-server'
+// Handles links from Supabase auth emails (sign-up confirmation, password
+// reset) and the OAuth (Google) redirect.
+import { NextRequest, NextResponse } from 'next/server'
+import type { EmailOtpType } from '@supabase/supabase-js'
+import { createServerSupabase } from '@/lib/supabase-server'
+
+function safeNext(next: string | null): string {
+  // Only allow same-site relative paths
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/library'
+}
 
 export async function GET(request: NextRequest) {
-  const requestUrl = new URL(request.url)
-  const code = requestUrl.searchParams.get('code')
+  const url = request.nextUrl
+  const code = url.searchParams.get('code')
+  const tokenHash = url.searchParams.get('token_hash')
+  const type = url.searchParams.get('type') as EmailOtpType | null
+  const next = safeNext(url.searchParams.get('next'))
+  const supabase = await createServerSupabase()
 
+  let error: { message: string } | null = null
   if (code) {
-    const supabase = await createRouteHandlerSupabase()
-    await supabase.auth.exchangeCodeForSession(code)
+    ;({ error } = await supabase.auth.exchangeCodeForSession(code))
+  } else if (tokenHash && type) {
+    ;({ error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type }))
+  } else {
+    error = { message: url.searchParams.get('error_description') ?? 'Missing sign-in code' }
   }
 
-  return NextResponse.redirect(requestUrl.origin + '/library')
+  if (error) {
+    const dest = new URL('/login', url.origin)
+    dest.searchParams.set('error', error.message)
+    return NextResponse.redirect(dest)
+  }
+
+  return NextResponse.redirect(new URL(type === 'recovery' ? '/reset-password' : next, url.origin))
 }

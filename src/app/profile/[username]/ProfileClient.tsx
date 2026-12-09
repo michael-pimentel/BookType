@@ -2,365 +2,243 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { Textarea } from '@/components/ui/textarea'
-import { Label } from '@/components/ui/label'
-import { Progress } from '@/components/ui/progress'
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '@/components/ui/tabs'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { UserAvatar } from '@/components/UserAvatar'
+import { InviteLink } from '@/components/InviteLink'
+import { supabase } from '@/lib/supabase'
+import { formatDuration, formatNumber } from '@/lib/text'
 import { useToast } from '@/hooks/use-toast'
-import { apiClient } from '@/lib/api-client'
-import { Profile, Leaderboard } from '@/types/database'
-import { motion } from 'framer-motion'
-import {
-  BookOpen,
-  Zap,
-  Clock,
-  Edit,
-  Save,
-  X,
-  Calendar,
-  ArrowLeft,
-  CheckCircle,
-} from 'lucide-react'
-
-export interface BookWithProgress {
-  id: string
-  title: string
-  author: string
-  contentLength: number
-  charsTyped: number
-  completed: boolean
-}
+import { num, type ActivityDay, type FriendRow, type Profile, type UserBook, type UserStats } from '@/types'
+import { BookOpen, CheckCircle2, Clock, Flame, Gauge, Loader2, Settings, Target, UserCheck, UserMinus, UserPlus, Users, Zap } from 'lucide-react'
 
 interface Props {
   profile: Profile
-  leaderboard: Leaderboard | null
-  books: BookWithProgress[]
-  currentUserId: string
+  stats: UserStats | null
+  weekStats: UserStats | null
+  books: UserBook[]
+  activity: ActivityDay[]
+  streak: number
+  friendsCount: number
+  friendship: FriendRow | null
+  viewerId: string | null
 }
 
-function getUserInitials(name: string) {
-  return name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)
-}
+export default function ProfileClient({ profile, stats, weekStats, books, activity, streak, friendsCount, friendship, viewerId }: Props) {
+  const isMe = viewerId === profile.id
+  const name = profile.display_name || profile.username
+  const s = stats
+  const joined = new Date(profile.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
 
-function formatJoinDate(dateString: string) {
-  return new Date(dateString).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-}
-
-function formatTotalTime(seconds: number) {
-  const minutes = Math.floor(seconds / 60)
-  const hours = Math.floor(minutes / 60)
-  const days = Math.floor(hours / 24)
-  if (days > 0) return `${days} day${days > 1 ? 's' : ''}`
-  if (hours > 0) return `${hours} hour${hours > 1 ? 's' : ''}`
-  return `${minutes} min`
-}
-
-export default function ProfileClient({ profile: initialProfile, leaderboard, books, currentUserId }: Props) {
-  const { toast } = useToast()
-
-  const [profile, setProfile] = useState(initialProfile)
-  const [isEditing, setIsEditing] = useState(false)
-  const [editedBio, setEditedBio] = useState(profile.bio || '')
-  const [isSaving, setIsSaving] = useState(false)
-  const [activeBookTab, setActiveBookTab] = useState<'completed' | 'inProgress'>('completed')
-
-  const handleSaveProfile = async () => {
-    setIsSaving(true)
-    try {
-      const res = await apiClient.patch<Profile>('/profiles/me', { bio: editedBio })
-      if (!res.success) throw new Error(res.error || 'Failed to update profile')
-
-      setProfile((prev) => ({ ...prev, bio: editedBio }))
-      toast({ title: 'Profile updated!', description: 'Your changes have been saved.' })
-      setIsEditing(false)
-    } catch {
-      toast({ title: 'Error', description: 'Failed to update profile.', variant: 'destructive' })
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
-  const handleCancelEdit = () => {
-    setEditedBio(profile.bio || '')
-    setIsEditing(false)
-  }
-
-  const isOwnProfile = currentUserId === profile.id
-  const completedBooks = books.filter((b) => b.completed)
-  const inProgressBooks = books.filter((b) => !b.completed && b.charsTyped > 0)
-
-  const stats = {
-    booksCompleted: leaderboard?.books_completed ?? 0,
-    avgWPM: Math.round(leaderboard?.average_wpm ?? 0),
-    totalSeconds: leaderboard?.total_time_seconds ?? 0,
-    totalChars: leaderboard?.total_chars_typed ?? 0,
-  }
-
-  const displayName = profile.display_name || profile.username
+  const inProgress = books.filter((b) => b.position > 0 && b.position < b.char_count)
+  const done = books.filter((b) => b.completed)
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-      <div className="container mx-auto px-4 sm:px-6 py-8 max-w-6xl">
-        <Link
-          href="/"
-          className="inline-flex items-center text-sm text-gray-600 hover:text-gray-900 mb-6 transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded-sm"
-          aria-label="Go back to home"
-        >
-          <ArrowLeft className="h-4 w-4 mr-2" aria-hidden="true" />
-          Back to Home
-        </Link>
-
+    <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-b from-stone-50 to-stone-100">
+      <div className="container mx-auto max-w-5xl px-4 py-8">
         {/* Header */}
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-          <Card className="bg-gradient-to-br from-primary/10 via-primary/5 to-background border-2 border-primary/20 mb-8">
-            <CardContent className="p-6 sm:p-8">
-              <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-                <div className="relative">
-                  <Avatar className="h-24 w-24 sm:h-32 sm:w-32 border-4 border-background shadow-lg">
-                    <AvatarImage src={profile.avatar_url || undefined} alt={displayName} />
-                    <AvatarFallback className="bg-primary text-primary-foreground text-2xl font-bold">
-                      {getUserInitials(displayName)}
-                    </AvatarFallback>
-                  </Avatar>
-                  {isOwnProfile && (
-                    <Button
-                      size="icon"
-                      className="absolute bottom-0 right-0 rounded-full h-8 w-8"
-                      variant="secondary"
-                      onClick={() => toast({ title: 'Coming soon', description: 'Profile picture upload will be available soon.' })}
-                    >
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                  )}
-                </div>
-                <div className="flex-1 text-center sm:text-left">
-                  <div className="flex items-center justify-center sm:justify-start gap-3 mb-2">
-                    <h1 className="text-3xl sm:text-4xl font-bold text-gray-900">{displayName}</h1>
-                    {isOwnProfile && (
-                      <Badge variant="secondary" className="hidden sm:inline-flex">You</Badge>
-                    )}
-                  </div>
-                  <p className="text-lg text-muted-foreground mb-2">@{profile.username}</p>
-                  <div className="flex items-center justify-center sm:justify-start gap-2 text-sm text-muted-foreground mb-4">
-                    <Calendar className="h-4 w-4" />
-                    <span>Joined {formatJoinDate(profile.created_at)}</span>
-                  </div>
-                  {isOwnProfile && (
-                    <Button
-                      onClick={() => setIsEditing(!isEditing)}
-                      variant={isEditing ? 'outline' : 'default'}
-                      className="w-full sm:w-auto"
-                    >
-                      {isEditing ? (
-                        <><X className="h-4 w-4 mr-2" />Cancel</>
-                      ) : (
-                        <><Edit className="h-4 w-4 mr-2" />Edit Profile</>
-                      )}
-                    </Button>
-                  )}
-                </div>
-              </div>
+        <Card className="mb-6">
+          <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center">
+            <UserAvatar name={name} url={profile.avatar_url} className="h-20 w-20 text-xl" />
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-2xl font-bold text-gray-900">{name}</h1>
+              <p className="text-muted-foreground">@{profile.username}</p>
+              {profile.bio && <p className="mt-2 text-sm text-gray-700">{profile.bio}</p>}
+              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                <span>Joined {joined}</span>
+                <span className="flex items-center gap-1"><Users className="h-3 w-3" /> {friendsCount} friend{friendsCount === 1 ? '' : 's'}</span>
+                {streak > 0 && <span className="flex items-center gap-1 text-orange-600"><Flame className="h-3 w-3" /> {streak}-day streak</span>}
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              {isMe ? (
+                <Button asChild variant="outline"><Link href="/settings"><Settings className="h-4 w-4" /> Edit profile</Link></Button>
+              ) : viewerId ? (
+                <FriendButton profileId={profile.id} viewerId={viewerId} initial={friendship} />
+              ) : (
+                <Button asChild><Link href={`/login?mode=signup&next=/profile/${profile.username}`}><UserPlus className="h-4 w-4" /> Add friend</Link></Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Stats */}
+        <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <StatCard icon={Gauge} label="Average speed" value={s && num(s.wpm) > 0 ? `${num(s.wpm).toFixed(1)}` : '–'} unit="WPM" sub={weekStats && num(weekStats.wpm) > 0 ? `${num(weekStats.wpm).toFixed(1)} this week` : undefined} />
+          <StatCard icon={Zap} label="Best sitting" value={s && num(s.best_wpm) > 0 ? `${num(s.best_wpm).toFixed(0)}` : '–'} unit="WPM" sub="Fastest session of 50+ words" />
+          <StatCard icon={Target} label="Accuracy" value={s && num(s.keystrokes) > 0 ? `${num(s.accuracy).toFixed(1)}%` : '–'} sub={s ? `${formatNumber(num(s.keystrokes))} keystrokes` : undefined} />
+          <StatCard icon={BookOpen} label="Words typed" value={formatNumber(Math.round(num(s?.chars_typed) / 5))} sub={weekStats ? `${formatNumber(Math.round(num(weekStats.chars_typed) / 5))} this week` : undefined} />
+          <StatCard icon={Clock} label="Time typing" value={formatDuration(num(s?.active_ms))} sub={`${num(s?.sessions)} sessions`} />
+          <StatCard icon={CheckCircle2} label="Books finished" value={`${num(s?.books_completed)}`} sub={`${num(s?.books_started)} started`} />
+          <StatCard icon={Flame} label="Streak" value={`${streak}`} unit={streak === 1 ? 'day' : 'days'} />
+          <StatCard icon={Users} label="Friends" value={`${friendsCount}`} />
+        </div>
+
+        {/* Activity */}
+        <Card className="mb-6">
+          <CardHeader className="pb-2"><CardTitle className="text-base">Last 30 days</CardTitle></CardHeader>
+          <CardContent><ActivityChart days={activity} /></CardContent>
+        </Card>
+
+        {isMe && (
+          <Card className="mb-6">
+            <CardHeader className="pb-2"><CardTitle className="text-base">Invite friends</CardTitle></CardHeader>
+            <CardContent>
+              <p className="mb-3 text-sm text-muted-foreground">Anyone who signs up with this link is automatically added as your friend.</p>
+              <InviteLink username={profile.username} />
             </CardContent>
           </Card>
-        </motion.div>
+        )}
 
-        <div className="grid lg:grid-cols-3 gap-6 lg:gap-8">
-          <div className="lg:col-span-2 space-y-6 lg:space-y-8">
-            {/* Bio */}
-            <Card>
-              <CardHeader><CardTitle>About</CardTitle></CardHeader>
-              <CardContent>
-                {isEditing && isOwnProfile ? (
-                  <div className="space-y-4">
-                    <div>
-                      <Label htmlFor="bio">Bio</Label>
-                      <Textarea
-                        id="bio"
-                        value={editedBio}
-                        onChange={(e) => setEditedBio(e.target.value)}
-                        className="mt-2 min-h-[120px]"
-                        placeholder="Tell us about yourself..."
-                      />
-                    </div>
-                    <div className="flex gap-3">
-                      <Button onClick={handleSaveProfile} disabled={isSaving} className="flex-1">
-                        {isSaving ? 'Saving...' : <><Save className="h-4 w-4 mr-2" />Save Changes</>}
-                      </Button>
-                      <Button onClick={handleCancelEdit} variant="outline" disabled={isSaving}>
-                        Cancel
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-muted-foreground leading-relaxed">
-                    {profile.bio || 'No bio yet.'}
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Stats */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Statistics</CardTitle>
-                <CardDescription>Typing performance and achievements</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                  {[
-                    { icon: BookOpen, value: stats.booksCompleted, label: 'Books Completed' },
-                    { icon: Zap, value: stats.avgWPM || '—', label: 'Avg WPM' },
-                    { icon: Clock, value: formatTotalTime(stats.totalSeconds), label: 'Typing Time' },
-                  ].map(({ icon: Icon, value, label }) => (
-                    <motion.div key={label} whileHover={{ scale: 1.03 }} transition={{ type: 'spring', stiffness: 300 }}>
-                      <Card className="text-center">
-                        <CardContent className="p-4">
-                          <Icon className="h-8 w-8 mx-auto mb-2 text-primary" />
-                          <p className="text-2xl font-bold">{value}</p>
-                          <p className="text-sm text-muted-foreground">{label}</p>
-                        </CardContent>
-                      </Card>
-                    </motion.div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Books */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Books</CardTitle>
-                <CardDescription>Books you&apos;ve completed and are currently typing</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Tabs value={activeBookTab} onValueChange={(v) => setActiveBookTab(v as 'completed' | 'inProgress')}>
-                  <TabsList className="grid w-full grid-cols-2 mb-6">
-                    <TabsTrigger value="completed">Completed ({completedBooks.length})</TabsTrigger>
-                    <TabsTrigger value="inProgress">In Progress ({inProgressBooks.length})</TabsTrigger>
-                  </TabsList>
-
-                  <TabsContent value="completed" className="mt-0">
-                    {completedBooks.length === 0 ? (
-                      <p className="text-center text-muted-foreground py-8">No completed books yet.</p>
-                    ) : (
-                      <div className="grid sm:grid-cols-2 gap-4">
-                        {completedBooks.map((book) => (
-                          <motion.div key={book.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-                            <Card className="h-full hover:shadow-md transition-shadow">
-                              <CardHeader className="pb-3">
-                                <div className="flex items-start justify-between">
-                                  <div className="flex-1">
-                                    <CardTitle className="text-base mb-1 line-clamp-2">{book.title}</CardTitle>
-                                    <CardDescription>by {book.author}</CardDescription>
-                                  </div>
-                                  <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0 ml-2" />
-                                </div>
-                              </CardHeader>
-                              <CardContent className="space-y-3">
-                                <div>
-                                  <div className="flex justify-between text-xs mb-1">
-                                    <span className="text-muted-foreground">Progress</span>
-                                    <span className="font-medium">100%</span>
-                                  </div>
-                                  <Progress value={100} className="h-2" />
-                                </div>
-                                <Link href={`/type/${book.id}`}>
-                                  <Button variant="outline" size="sm" className="w-full">Review</Button>
-                                </Link>
-                              </CardContent>
-                            </Card>
-                          </motion.div>
-                        ))}
-                      </div>
-                    )}
-                  </TabsContent>
-
-                  <TabsContent value="inProgress" className="mt-0">
-                    {inProgressBooks.length === 0 ? (
-                      <p className="text-center text-muted-foreground py-8">No books in progress.</p>
-                    ) : (
-                      <div className="grid sm:grid-cols-2 gap-4">
-                        {inProgressBooks.map((book) => {
-                          const pct = book.contentLength > 0
-                            ? Math.min(Math.round((book.charsTyped / book.contentLength) * 100), 99)
-                            : 0
-                          return (
-                            <motion.div key={book.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-                              <Card className="h-full hover:shadow-md transition-shadow">
-                                <CardHeader className="pb-3">
-                                  <div className="flex items-start justify-between">
-                                    <div className="flex-1">
-                                      <CardTitle className="text-base mb-1 line-clamp-2">{book.title}</CardTitle>
-                                      <CardDescription>by {book.author}</CardDescription>
-                                    </div>
-                                    <Clock className="h-5 w-5 text-blue-500 flex-shrink-0 ml-2" />
-                                  </div>
-                                </CardHeader>
-                                <CardContent className="space-y-3">
-                                  <div>
-                                    <div className="flex justify-between text-xs mb-1">
-                                      <span className="text-muted-foreground">Progress</span>
-                                      <span className="font-medium">{pct}%</span>
-                                    </div>
-                                    <Progress value={pct} className="h-2" />
-                                  </div>
-                                  <Link href={`/type/${book.id}`}>
-                                    <Button size="sm" className="w-full">Continue Typing</Button>
-                                  </Link>
-                                </CardContent>
-                              </Card>
-                            </motion.div>
-                          )
-                        })}
-                      </div>
-                    )}
-                  </TabsContent>
-                </Tabs>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Sidebar */}
-          <div className="lg:col-span-1 space-y-6">
-            <Card className="sticky top-24">
-              <CardHeader><CardTitle className="text-lg">Quick Stats</CardTitle></CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <p className="text-sm text-muted-foreground mb-1">Total Characters Typed</p>
-                  <p className="text-2xl font-bold">{stats.totalChars.toLocaleString()}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground mb-1">Books In Progress</p>
-                  <p className="text-2xl font-bold">{inProgressBooks.length}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground mb-1">Completion Rate</p>
-                  <p className="text-2xl font-bold">
-                    {books.length > 0
-                      ? `${Math.round((completedBooks.length / books.length) * 100)}%`
-                      : '—'}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
+        {/* Books */}
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-base">Books</CardTitle></CardHeader>
+          <CardContent>
+            {books.length === 0 ? (
+              <div className="py-8 text-center text-sm text-muted-foreground">
+                {isMe ? <>You haven&apos;t started a book yet. <Link href="/library" className="text-primary hover:underline">Pick one</Link>.</> : 'No books yet.'}
+              </div>
+            ) : (
+              <div className="divide-y">
+                {[...inProgress, ...done.filter((d) => !inProgress.includes(d)), ...books.filter((b) => !inProgress.includes(b) && !b.completed)].map((b) => (
+                  <BookRow key={b.book_id} book={b} />
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
     </div>
   )
+}
+
+function StatCard({ icon: Icon, label, value, unit, sub }: { icon: typeof Gauge; label: string; value: string; unit?: string; sub?: string }) {
+  return (
+    <Card>
+      <CardContent className="p-4">
+        <div className="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <Icon className="h-3.5 w-3.5" /> {label}
+        </div>
+        <div className="text-2xl font-bold tabular-nums text-gray-900">
+          {value}{unit && <span className="ml-1 text-sm font-medium text-muted-foreground">{unit}</span>}
+        </div>
+        {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
+      </CardContent>
+    </Card>
+  )
+}
+
+function ActivityChart({ days }: { days: ActivityDay[] }) {
+  const max = Math.max(1, ...days.map((d) => num(d.chars_typed)))
+  const total = days.reduce((a, d) => a + num(d.chars_typed), 0)
+  if (total === 0) return <p className="py-6 text-center text-sm text-muted-foreground">No typing in the last 30 days.</p>
+  return (
+    <div>
+      <div className="flex h-32 items-end gap-[3px]" role="img" aria-label="Words typed per day over the last 30 days">
+        {days.map((d) => {
+          const c = num(d.chars_typed)
+          const label = `${new Date(d.day + 'T00:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })}: ${formatNumber(Math.round(c / 5))} words${num(d.wpm) > 0 ? ` at ${num(d.wpm).toFixed(0)} WPM` : ''}`
+          return (
+            <div key={d.day} className="group relative flex h-full flex-1 items-end" title={label}>
+              <div
+                className={c > 0 ? 'w-full rounded-t bg-primary/80 group-hover:bg-primary' : 'w-full rounded-t bg-stone-200'}
+                style={{ height: c > 0 ? `${Math.max(4, (c / max) * 100)}%` : '2px' }}
+              />
+            </div>
+          )
+        })}
+      </div>
+      <div className="mt-2 flex justify-between text-[11px] text-muted-foreground">
+        <span>30 days ago</span>
+        <span>{formatNumber(Math.round(total / 5))} words</span>
+        <span>Today</span>
+      </div>
+    </div>
+  )
+}
+
+function BookRow({ book }: { book: UserBook }) {
+  const pct = Math.min(100, (book.position / Math.max(1, book.char_count)) * 100)
+  return (
+    <div className="flex items-center gap-4 py-3">
+      <div className="min-w-0 flex-1">
+        <Link href={`/type/${book.book_id}`} className="font-book font-medium text-gray-900 hover:underline">{book.title}</Link>
+        <p className="truncate text-xs text-muted-foreground">
+          {book.author}
+          {num(book.chars_typed) > 0 && <> · {formatNumber(Math.round(num(book.chars_typed) / 5))} words · {num(book.wpm).toFixed(0)} WPM · {num(book.accuracy).toFixed(1)}%</>}
+        </p>
+        <div className="mt-1.5 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-stone-200">
+          <div className={book.completed && pct === 0 ? 'h-full bg-green-500' : 'h-full bg-primary'} style={{ width: `${book.completed && pct === 0 ? 100 : pct}%` }} />
+        </div>
+      </div>
+      <div className="shrink-0 text-right text-sm">
+        {book.completed ? (
+          <span className="flex items-center gap-1 text-green-700"><CheckCircle2 className="h-4 w-4" /> {book.times_completed > 1 ? `${book.times_completed}×` : 'Finished'}</span>
+        ) : (
+          <span className="tabular-nums text-muted-foreground">{pct < 10 ? pct.toFixed(1) : Math.round(pct)}%</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function FriendButton({ profileId, viewerId, initial }: { profileId: string; viewerId: string; initial: FriendRow | null }) {
+  const router = useRouter()
+  const { toast } = useToast()
+  const [row, setRow] = useState<FriendRow | null>(initial)
+  const [busy, setBusy] = useState(false)
+
+  const run = async (fn: () => Promise<FriendRow | null>) => {
+    setBusy(true)
+    try {
+      setRow(await fn())
+      router.refresh()
+    } catch (e) {
+      toast({ title: 'Something went wrong', description: e instanceof Error ? e.message : undefined, variant: 'destructive' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const add = () =>
+    run(async () => {
+      const { data, error } = await supabase
+        .from('friends')
+        .insert({ user_id: viewerId, friend_id: profileId })
+        .select('id, user_id, friend_id, status, created_at')
+        .single()
+      if (error) throw error
+      return data as FriendRow
+    })
+  const accept = () =>
+    run(async () => {
+      const { data, error } = await supabase
+        .from('friends')
+        .update({ status: 'accepted' })
+        .eq('id', row!.id)
+        .select('id, user_id, friend_id, status, created_at')
+        .single()
+      if (error) throw error
+      return data as FriendRow
+    })
+  const remove = () =>
+    run(async () => {
+      const { error } = await supabase.from('friends').delete().eq('id', row!.id)
+      if (error) throw error
+      return null
+    })
+
+  const spinner = busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null
+  if (!row) return <Button onClick={add} disabled={busy}>{spinner ?? <UserPlus className="h-4 w-4" />} Add friend</Button>
+  if (row.status === 'accepted')
+    return <Button variant="outline" onClick={remove} disabled={busy}>{spinner ?? <UserMinus className="h-4 w-4" />} Remove friend</Button>
+  if (row.friend_id === viewerId)
+    return (
+      <div className="flex gap-2">
+        <Button onClick={accept} disabled={busy}>{spinner ?? <UserCheck className="h-4 w-4" />} Accept request</Button>
+        <Button variant="outline" onClick={remove} disabled={busy}>Decline</Button>
+      </div>
+    )
+  return <Button variant="outline" onClick={remove} disabled={busy}>{spinner} Request sent · Cancel</Button>
 }

@@ -80,3 +80,50 @@
     color: hsl(var(--foreground));
   }
 }
+/* ---------- Typing view ---------- */
+@layer components {
+  .typing-box .done { color: hsl(222 47% 11%); }
+  .typing-box .todo { color: hsl(215 16% 62%); }
+  .typing-box .wrong {
+    color: hsl(0 72% 42%);
+    background-color: hsl(0 93% 94%);
+    border-radius: 2px;
+    text-decoration: underline;
+    text-decoration-color: hsl(0 72% 51%);
+    text-underline-offset: 3px;
+  }
+  .typing-box .nl { opacity: 0.35; font-size: 0.8em; padding: 0 0.15em; }
+  .typing-box .caret {
+    position: relative;
+    color: hsl(215 16% 47%);
+    background-color: hsl(142 70% 45% / 0.12);
+    border-radius: 2px;
+  }
+  .typing-box .caret::before {
+    content: '';
+    position: absolute;
+    left: -1px;
+    top: 0.15em;
+    bottom: 0.15em;
+    width: 2px;
+    border-radius: 1px;
+    background-color: hsl(var(--primary));
+  }
+  .typing-box .caret-blink::before { animation: caret-blink 1.1s steps(1) infinite; }
+  .typing-box .caret-blocked::before { background-color: hsl(0 72% 51%); }
+  .kbd {
+    display: inline-block;
+    padding: 0 0.35em;
+    border: 1px solid hsl(var(--border));
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: white;
+    font-family: ui-monospace, monospace;
+    font-size: 0.85em;
+  }
+}
+
+@keyframes caret-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}

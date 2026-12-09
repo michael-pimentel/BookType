@@ -1,316 +1,224 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { BookCard, BookGridSkeleton, type BookCardData } from '@/components/BookCard'
 import { AddBookModal } from '@/components/AddBookModal'
 import { supabase } from '@/lib/supabase'
-import { BookOpen, Plus, CheckCircle, Clock, Search, X, Loader2 } from 'lucide-react'
-import Link from 'next/link'
-import { motion, AnimatePresence } from 'framer-motion'
+import { BOOK_COLUMNS, PAGE_SIZE, likePattern } from '@/lib/books'
+import type { BookSummary } from '@/types'
+import { BookOpen, Clock, Loader2, Plus, Search, X, Lock } from 'lucide-react'
 
-interface Book {
-  id: string
-  title: string
-  author: string
-  created_by: string | null
-  created_at: string
+export interface ContinueItem extends BookSummary {
+  progress: { position: number; completed: boolean; times_completed: number }
   updated_at: string
 }
 
-interface ProgressData {
-  book_id: string
-  chars_typed: number
-  completed: boolean
-}
-
-interface BookWithProgress extends Book {
-  progress: ProgressData | null
-}
+type Sort = 'title' | 'short' | 'long' | 'new'
 
 interface Props {
-  initialBooks: Book[]
-  initialProgress: ProgressData[]
+  signedIn: boolean
+  initialBooks: BookSummary[]
   totalCount: number
-  userId: string | null
+  continueItems: ContinueItem[]
+  myBooks: BookSummary[]
 }
 
-function BookCard({ book }: { book: BookWithProgress }) {
-  const status = book.progress?.completed
-    ? 'completed'
-    : (book.progress?.chars_typed ?? 0) > 0
-    ? 'in-progress'
-    : 'not-started'
+export default function LibraryClient({ signedIn, initialBooks, totalCount, continueItems, myBooks }: Props) {
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<Sort>('title')
+  const [books, setBooks] = useState<BookSummary[]>(initialBooks)
+  const [count, setCount] = useState(totalCount)
+  const [loading, setLoading] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [showAdd, setShowAdd] = useState(false)
+  const reqId = useRef(0)
+  const firstRun = useRef(true)
 
-  return (
-    <Card className="h-full hover:shadow-lg transition-shadow flex flex-col">
-      <CardHeader className="flex-1 pb-2">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex-1 min-w-0">
-            <CardTitle className="text-base leading-snug mb-1 line-clamp-2">{book.title}</CardTitle>
-            <CardDescription className="text-sm truncate">{book.author}</CardDescription>
-          </div>
-          {status === 'completed' && <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />}
-          {status === 'in-progress' && <Clock className="h-5 w-5 text-blue-500 flex-shrink-0 mt-0.5" />}
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3 pt-0">
-        {status !== 'not-started' && (
-          <div className="h-1.5 w-full bg-gray-200 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full ${status === 'completed' ? 'bg-green-500 w-full' : 'bg-blue-500'}`}
-              style={
-                status === 'in-progress'
-                  ? { width: `${Math.min(Math.round((book.progress!.chars_typed / 5000)), 95)}%`, minWidth: '8%' }
-                  : undefined
-              }
-            />
-          </div>
-        )}
-        <div className="flex items-center justify-between">
-          <Badge
-            variant={status === 'completed' ? 'default' : status === 'in-progress' ? 'secondary' : 'outline'}
-            className="text-xs"
-          >
-            {status === 'completed' ? 'Completed' : status === 'in-progress' ? 'In Progress' : 'Not Started'}
-          </Badge>
-          <Link href={`/type/${book.id}`}>
-            <Button size="sm" variant={status === 'completed' ? 'outline' : 'default'}>
-              {status === 'completed' ? 'Review' : status === 'in-progress' ? 'Continue' : 'Start'}
-            </Button>
-          </Link>
-        </div>
-      </CardContent>
-    </Card>
-  )
-}
-
-function SkeletonCard() {
-  return (
-    <Card className="animate-pulse">
-      <CardHeader>
-        <div className="h-4 bg-gray-200 rounded w-3/4 mb-2" />
-        <div className="h-3 bg-gray-200 rounded w-1/2" />
-      </CardHeader>
-      <CardContent>
-        <div className="h-1.5 bg-gray-200 rounded mb-3" />
-        <div className="h-8 bg-gray-200 rounded" />
-      </CardContent>
-    </Card>
-  )
-}
-
-export default function LibraryClient({ initialBooks, initialProgress, totalCount, userId }: Props) {
-  const router = useRouter()
-  const [search, setSearch] = useState('')
-  const [searchResults, setSearchResults] = useState<BookWithProgress[]>([])
-  const [searching, setSearching] = useState(false)
-  const [showAddModal, setShowAddModal] = useState(false)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  // Build progress map from server-provided data
-  const progressMap = new Map(initialProgress.map((p) => [p.book_id, p]))
-
-  const withProgress = useCallback(
-    (books: Book[]): BookWithProgress[] =>
-      books.map((b) => ({ ...b, progress: progressMap.get(b.id) ?? null })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [initialProgress]
+  const progressById = useMemo(
+    () => new Map(continueItems.map((c) => [c.id, c.progress])),
+    [continueItems]
   )
 
-  const myBooks = initialProgress
-    .filter((p) => p.chars_typed > 0 || p.completed)
-    .map((p) => {
-      const book = initialBooks.find((b) => b.id === p.book_id)
-      return book ? { ...book, progress: p } : null
-    })
-    .filter(Boolean) as BookWithProgress[]
+  const inProgress = continueItems.filter((c) => c.progress.position > 0 && c.progress.position < c.char_count)
+  const finished = continueItems.filter((c) => c.progress.completed && !(c.progress.position > 0 && c.progress.position < c.char_count))
 
-  const browseBooks = withProgress(initialBooks).filter((b) => !progressMap.has(b.id) || (progressMap.get(b.id)!.chars_typed === 0 && !progressMap.get(b.id)!.completed))
-
-  const runSearch = useCallback(
-    async (query: string) => {
-      if (!query.trim()) {
-        setSearchResults([])
-        setSearching(false)
-        return
-      }
-      setSearching(true)
-      try {
-        const [{ data: results }, { data: progressData }] = await Promise.all([
-          supabase
-            .from('books')
-            .select('id, title, author, created_by, created_at, updated_at')
-            .or(`title.ilike.%${query}%,author.ilike.%${query}%`)
-            .order('title')
-            .limit(60),
-          userId
-            ? supabase.from('progress').select('book_id, chars_typed, completed').eq('user_id', userId)
-            : Promise.resolve({ data: [] as ProgressData[] }),
-        ])
-        const pMap = new Map((progressData ?? []).map((p) => [p.book_id, p]))
-        setSearchResults((results ?? []).map((b) => ({ ...b, progress: pMap.get(b.id) ?? null })))
-      } finally {
-        setSearching(false)
-      }
+  const fetchPage = useCallback(
+    async (from: number) => {
+      let q = supabase.from('books').select(BOOK_COLUMNS, { count: 'exact' }).eq('is_public', true)
+      if (query.trim()) q = q.ilike('search_text', likePattern(query))
+      q =
+        sort === 'short' ? q.order('char_count', { ascending: true })
+        : sort === 'long' ? q.order('char_count', { ascending: false })
+        : sort === 'new' ? q.order('created_at', { ascending: false })
+        : q.order('title')
+      const { data, count } = await q.range(from, from + PAGE_SIZE - 1)
+      return { data: (data ?? []) as BookSummary[], count: count ?? 0 }
     },
-    [userId]
+    [query, sort]
   )
 
-  const handleSearchChange = (value: string) => {
-    setSearch(value)
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => runSearch(value), 300)
+  // Re-query on search / sort change (debounced)
+  useEffect(() => {
+    if (firstRun.current) {
+      firstRun.current = false
+      return
+    }
+    const id = ++reqId.current
+    setLoading(true)
+    const t = setTimeout(async () => {
+      const res = await fetchPage(0)
+      if (id !== reqId.current) return
+      setBooks(res.data)
+      setCount(res.count)
+      setLoading(false)
+    }, query ? 250 : 0)
+    return () => clearTimeout(t)
+  }, [fetchPage, query])
+
+  const loadMore = async () => {
+    setLoadingMore(true)
+    const res = await fetchPage(books.length)
+    setBooks((b) => [...b, ...res.data.filter((n) => !b.some((o) => o.id === n.id))])
+    setCount(res.count)
+    setLoadingMore(false)
   }
 
-  const clearSearch = () => {
-    setSearch('')
-    setSearchResults([])
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-  }
-
-  const handleBookAdded = () => {
-    router.refresh() // Re-run the Server Component to get fresh data
-    setShowAddModal(false)
-  }
-
-  const isSearching = search.trim().length > 0
-
-  if (!userId) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <CardTitle>Sign In Required</CardTitle>
-            <CardDescription>Please sign in to access the library</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/"><Button className="w-full">Go to Home</Button></Link>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
+  const withProgress = (b: BookSummary): BookCardData => ({ ...b, progress: progressById.get(b.id) ?? null })
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-      <div className="container mx-auto px-4 py-8 max-w-7xl">
-        {/* Header */}
-        <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-b from-stone-50 to-stone-100">
+      <div className="container mx-auto max-w-7xl px-4 py-8">
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-4xl font-bold text-gray-900 mb-1">Library</h1>
-            <p className="text-gray-500 text-sm">
-              {totalCount > 0 ? `${totalCount} books available` : ''}
+            <h1 className="text-3xl font-bold tracking-tight text-gray-900">Library</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {totalCount.toLocaleString()} public-domain books. Pick one and start typing.
             </p>
           </div>
-          <Button onClick={() => setShowAddModal(true)} variant="outline">
-            <Plus className="h-4 w-4 mr-2" />
-            Add Book
-          </Button>
+          {signedIn ? (
+            <Button onClick={() => setShowAdd(true)}>
+              <Plus className="h-4 w-4" /> Add a book
+            </Button>
+          ) : (
+            <Button asChild variant="outline">
+              <Link href="/login?mode=signup&next=/library">Sign up to save progress</Link>
+            </Button>
+          )}
         </div>
 
-        {/* Search */}
-        <div className="relative mb-8">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
-          <Input
-            value={search}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder={`Search ${totalCount > 0 ? totalCount : ''} books by title or author...`}
-            className="pl-10 pr-10 h-11 bg-white shadow-sm"
-          />
-          <AnimatePresence>
-            {search && (
-              <motion.button
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={clearSearch}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-              >
-                <X className="h-4 w-4" />
-              </motion.button>
-            )}
-          </AnimatePresence>
-        </div>
+        {inProgress.length > 0 && (
+          <Section icon={<Clock className="h-5 w-5 text-primary" />} title="Continue typing">
+            <Grid>
+              {inProgress.slice(0, 8).map((b) => <BookCard key={b.id} book={b} />)}
+            </Grid>
+          </Section>
+        )}
 
-        {isSearching ? (
-          /* Search results */
-          <div>
-            <div className="flex items-center gap-2 mb-4">
-              <h2 className="text-lg font-semibold text-gray-800">
-                {searching
-                  ? 'Searching...'
-                  : `${searchResults.length} result${searchResults.length !== 1 ? 's' : ''} for "${search}"`}
-              </h2>
-              {searching && <Loader2 className="h-4 w-4 animate-spin text-gray-400" />}
+        {myBooks.length > 0 && (
+          <Section icon={<Lock className="h-5 w-5 text-muted-foreground" />} title="Your uploads" subtitle="Only you can see these">
+            <Grid>
+              {myBooks.map((b) => <BookCard key={b.id} book={withProgress(b)} />)}
+            </Grid>
+          </Section>
+        )}
+
+        <Section icon={<BookOpen className="h-5 w-5 text-indigo-500" />} title="Browse">
+          <div className="mb-5 flex flex-col gap-3 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search by title or author…"
+                className="h-11 bg-white pl-10 pr-10"
+                aria-label="Search books"
+              />
+              {query && (
+                <button
+                  onClick={() => setQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
             </div>
-            {searchResults.length === 0 && !searching ? (
-              <Card className="text-center py-12">
-                <CardContent>
-                  <Search className="h-12 w-12 text-gray-300 mx-auto mb-3" />
-                  <p className="text-gray-500">No books matched &ldquo;{search}&rdquo;</p>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                {searchResults.map((book) => (
-                  <BookCard key={book.id} book={book} />
-                ))}
-              </div>
-            )}
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+              className="h-11 rounded-md border border-input bg-white px-3 text-sm"
+              aria-label="Sort books"
+            >
+              <option value="title">Title A–Z</option>
+              <option value="short">Shortest first</option>
+              <option value="long">Longest first</option>
+              <option value="new">Recently added</option>
+            </select>
           </div>
-        ) : (
-          /* Default view — data already available, no loading spinner */
-          <div className="space-y-10">
-            {myBooks.length > 0 && (
-              <section>
-                <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
-                  <Clock className="h-5 w-5 text-blue-500" />
-                  Your Reading
-                </h2>
-                <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {myBooks.map((book) => (
-                    <BookCard key={book.id} book={book} />
-                  ))}
-                </div>
-              </section>
-            )}
 
-            <section>
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-semibold text-gray-800 flex items-center gap-2">
-                  <BookOpen className="h-5 w-5 text-indigo-500" />
-                  {myBooks.length > 0 ? 'Popular Picks' : 'Start Reading'}
-                </h2>
-                <p className="text-sm text-gray-400">Search to browse all {totalCount} books</p>
-              </div>
-              {browseBooks.length === 0 ? (
-                <Card className="text-center py-12">
-                  <CardContent>
-                    <BookOpen className="h-12 w-12 text-gray-300 mx-auto mb-3" />
-                    <p className="text-gray-500">Use the search bar to find books.</p>
-                  </CardContent>
-                </Card>
-              ) : (
-                <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {browseBooks.map((book) => (
-                    <BookCard key={book.id} book={book} />
-                  ))}
+          {loading ? (
+            <BookGridSkeleton />
+          ) : books.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <Search className="mx-auto mb-3 h-10 w-10 text-stone-300" />
+                <p className="text-muted-foreground">
+                  {query ? <>No books match &ldquo;{query}&rdquo;.</> : 'The library is empty.'}
+                </p>
+                {signedIn && (
+                  <Button variant="outline" className="mt-4" onClick={() => setShowAdd(true)}>
+                    <Plus className="h-4 w-4" /> Find it on Project Gutenberg
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              <Grid>
+                {books.map((b) => <BookCard key={b.id} book={withProgress(b)} />)}
+              </Grid>
+              {books.length < count && (
+                <div className="mt-6 text-center">
+                  <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
+                    {loadingMore && <Loader2 className="h-4 w-4 animate-spin" />}
+                    Show more ({(count - books.length).toLocaleString()} left)
+                  </Button>
                 </div>
               )}
-            </section>
-          </div>
+            </>
+          )}
+        </Section>
+
+        {finished.length > 0 && (
+          <Section title="Finished" subtitle={`${finished.length} book${finished.length === 1 ? '' : 's'}`}>
+            <Grid>
+              {finished.map((b) => <BookCard key={b.id} book={b} />)}
+            </Grid>
+          </Section>
         )}
       </div>
 
-      <AddBookModal
-        isOpen={showAddModal}
-        onClose={() => setShowAddModal(false)}
-        onBookAdded={handleBookAdded}
-      />
+      {signedIn && <AddBookModal isOpen={showAdd} onClose={() => setShowAdd(false)} />}
     </div>
   )
+}
+
+function Section({ icon, title, subtitle, children }: { icon?: React.ReactNode; title: string; subtitle?: string; children: React.ReactNode }) {
+  return (
+    <section className="mb-10">
+      <div className="mb-4 flex items-baseline gap-2">
+        <h2 className="flex items-center gap-2 text-xl font-semibold text-gray-900">{icon}{title}</h2>
+        {subtitle && <span className="text-sm text-muted-foreground">{subtitle}</span>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Grid({ children }: { children: React.ReactNode }) {
+  return <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{children}</div>
 }

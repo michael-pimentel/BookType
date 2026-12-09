@@ -1,110 +1,116 @@
 # BookType
 
-Type out your favorite books. A typing practice app built with Next.js, TypeScript, Tailwind CSS, and Supabase.
+Type out whole books, one sitting at a time. BookType saves your place to the
+character, measures your speed and accuracy properly, and puts you on a
+leaderboard with your friends.
 
-## What it does
+**Stack:** Next.js 15 (App Router) · TypeScript · Tailwind · Supabase (Postgres, Auth, Storage) · Vercel
 
-- Browse and manage a library of books
-- Real-time typing practice with live WPM, accuracy, and progress tracking
-- Auto-save progress as you type
-- Leaderboard and friends system
-- User authentication with email/password and Google OAuth
+## Features
 
-## Tech Stack
+- **Typing view.** Renders only a window around the caret, so even *War and Peace* stays smooth, and
+  loads the text in chunks as you go. Typographic quotes, dashes and accents match their plain
+  keys. Paragraph breaks take Enter or Space. Pasting is blocked.
+- **Accurate stats** (`src/lib/typing/engine.ts`):
+  - **Net WPM** = correctly typed characters ÷ 5 ÷ *active* minutes. Each gap between keys counts
+    at most 3 s, so breaks don't drag your speed down.
+  - **Accuracy** = correct keystrokes ÷ all keystrokes. A mistake still counts after you fix it.
+  - **Recent WPM** covers the last ~10 s of typing.
+  - Saved progress stops at the first uncorrected mistake. You can't get more than 8 characters
+    past a mistake.
+- **Saving.** Each sitting is a `typing_sessions` row. The client re-sends cumulative totals
+  (idempotent) a few seconds after you pause, at least every 15 s, and via `sendBeacon` when the
+  tab closes.
+- **Server validation.** Progress and sessions can only be written through
+  `record_typing_session()`, which rejects impossible numbers (for example over ~400 WPM, or more
+  progress than correct keystrokes). Leaderboards are computed from sessions, so there is no
+  stored score to tamper with.
+- **Library:** 130+ seeded classics, search and sort, one-click import of any public-domain
+  Project Gutenberg book, and private pasted texts.
+- **Leaderboard:** words, speed or books finished, over the past week, past month or all time,
+  for everyone or friends only.
+- **Profiles:** speed, best sitting, accuracy, words, time, streak, a 30-day activity chart and
+  per-book stats.
+- **Friends:** search, requests, and invite links (`/invite/<username>`). Signing up through
+  someone's link makes you friends automatically.
+- **Accounts:** email and password sign-up with username, password reset, optional Google login,
+  avatar upload, and account deletion.
+- **Guest mode:** anyone can try typing a book before signing up.
 
-- **Frontend**: Next.js 15, TypeScript, Tailwind CSS, Framer Motion
-- **Backend**: Next.js API routes + Supabase (PostgreSQL, Auth, RLS)
-- **UI**: shadcn/ui, Lucide React
-
----
-
-## Local Setup
-
-### 1. Prerequisites
-
-- Node.js 18+
-- A [Supabase](https://supabase.com) project
-
-### 2. Clone and install
+## Local setup
 
 ```bash
-git clone https://github.com/michael-pimentel/BookType.git
-cd BookType
 npm install
-```
-
-### 3. Environment variables
-
-Copy `.env.example` to `.env.local` and fill in your values:
-
-```bash
-cp .env.example .env.local
-```
-
-| Variable | Where to find it |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase Dashboard → Settings → API → Project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase Dashboard → Settings → API → anon/public key |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase Dashboard → Settings → API → service_role key (keep secret) |
-
-### 4. Run the database migration
-
-1. Open your Supabase project → **SQL Editor**
-2. Paste and run the contents of `supabase/migrations/001_initial_schema.sql`
-3. Optionally run `supabase/migrations/002_seed_data.sql` to populate sample books
-
-This creates all tables (books, progress, profiles, friends, leaderboard, achievements, typing_sessions), RLS policies, triggers, and helper functions.
-
-### 5. Run the development server
-
-```bash
+cp .env.example .env.local   # fill in the values
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+| Variable | Where |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | same page, `anon` key |
+| `SUPABASE_SERVICE_ROLE_KEY` | same page, `service_role` key (server-only; used for Gutenberg imports and seeding) |
+| `NEXT_PUBLIC_SITE_URL` | optional, e.g. `https://booktype.vercel.app` (used for link previews) |
+| `NEXT_PUBLIC_ENABLE_GOOGLE_AUTH` | optional, `true` to show "Continue with Google" once the provider is configured in Supabase |
 
-### Utility scripts
+### Database
+
+In the Supabase SQL editor, run these in order:
+
+1. `supabase/migrations/001_initial_schema.sql`: tables, RLS, functions
+2. `supabase/migrations/002_storage.sql`: `avatars` storage bucket
+
+Upgrading a project that has the old (pre-December 2026) schema? Run
+`supabase/reset_legacy_schema.sql` first. **It drops the old tables.** Accounts are kept and get
+fresh profiles.
+
+Then load the starter books:
 
 ```bash
-# Verify database connection and table setup
-npx tsx scripts/test-supabase-connection.ts
-
-# Seed sample data (requires existing users)
-npx tsx scripts/seed-database.ts
+npm run seed:books
 ```
 
----
+### Tests
 
-## Database Schema
+```bash
+npm test          # typing engine + text normalisation
+npm run typecheck
+npm run lint
+```
 
-Seven tables — all protected by Row Level Security:
+## Deploying (Vercel + Supabase)
 
-| Table | Purpose |
-|---|---|
-| `books` | Book content for typing practice |
-| `progress` | Per-user, per-book typing progress |
-| `profiles` | Extended user profile info |
-| `friends` | Friend relationships (pending/accepted/blocked) |
-| `leaderboard` | Per-user scores (WPM, books completed, overall) |
-| `achievements` | Unlockable badges |
-| `typing_sessions` | Individual session stats for detailed analytics |
+1. **Vercel:** set the environment variables above for Production and Preview, then deploy.
+2. **Supabase → Authentication → URL Configuration:**
+   - Site URL: your production URL
+   - Redirect URLs: `https://<your-domain>/auth/callback` (add `http://localhost:3000/auth/callback`
+     for local dev, and `https://*-<your-team>.vercel.app/auth/callback` for previews)
+3. **Email.** Supabase's built-in mailer only sends a handful of emails per hour, which is not
+   enough once friends start signing up. Either:
+   - turn off **Authentication → Sign In / Providers → Email → Confirm email** (simplest for a
+     friends-only app), or
+   - configure custom SMTP (e.g. Resend) under **Authentication → Emails → SMTP Settings**.
+4. **Google login (optional):** enable the Google provider in Supabase with your OAuth client
+   ID/secret, then set `NEXT_PUBLIC_ENABLE_GOOGLE_AUTH=true` in Vercel.
+5. **Free-tier pausing.** Free Supabase projects pause after a week with no traffic, and the
+   site stops working until you press *Resume* in the dashboard.
 
-New users automatically get a `profiles` row and a `leaderboard` row via database triggers on signup.
+## Project layout
 
----
-
-## Deployment
-
-1. Push to GitHub. Connect to [Vercel](https://vercel.com) for automatic deploys.
-2. Add the same three environment variables in Vercel → Project → Settings → Environment Variables.
-3. Ensure your Supabase project's **Auth → URL Configuration** includes your production domain in the redirect URLs (needed for Google OAuth and magic links).
-
----
-
-## Roadmap
-
-- [ ] Wire friends/leaderboard/profile pages to real API (currently uses mock data)
-- [ ] Fix OAuth callback route (`src/app/auth/callback/route.ts`) to use `@supabase/ssr`
-- [ ] Text highlighting for typing errors
-- [ ] Mobile-optimized layout
-- [ ] Advanced typing analytics
+```
+src/
+  app/
+    api/sessions          save typing sessions (also the sendBeacon target)
+    api/gutenberg/*       search + import from Project Gutenberg
+    auth/callback         email-link and OAuth callback
+    type/[bookId]         typing page (server: loads book slice; client: engine + UI)
+    library, leaderboard, profile/[username], friends, settings, invite/[username], login
+  lib/
+    typing/engine.ts      typing state machine + stats (unit tested)
+    text.ts               book text normalisation + character matching (unit tested)
+    supabase*.ts          browser / server / service clients
+  hooks/useSessionSync.ts batching, retries, beacon on close
+  middleware.ts           refreshes Supabase sessions; guards /settings and /friends
+supabase/migrations/      schema (RLS, RPCs, leaderboard, storage)
+scripts/seed-books.ts     seeds public-domain books
+```

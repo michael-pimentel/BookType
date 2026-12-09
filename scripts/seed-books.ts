@@ -1,7 +1,18 @@
 // Seed public-domain books from Project Gutenberg into the books table.
-// Run with: npm run seed:books
+// Run with: npm run seed:books   (needs NEXT_PUBLIC_SUPABASE_URL and
+// SUPABASE_SERVICE_ROLE_KEY in .env.local)
+//
+// Idempotent: books already present (by Gutenberg ID) are skipped.
 
-import { createServiceRoleClient } from '../src/lib/supabase'
+import { createClient } from '@supabase/supabase-js'
+import { normalizeBookText, stripGutenbergBoilerplate } from '../src/lib/text'
+
+function createServiceRoleClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) throw new Error('Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY')
+  return createClient(url, key, { auth: { persistSession: false } })
+}
 
 const BOOKS = [
   // Jane Austen
@@ -586,11 +597,8 @@ const GUTENBERG_URLS = (id: number) => [
   `https://www.gutenberg.org/files/${id}/${id}.txt`,
 ]
 
-const START_MARKER = /\*{3}\s*START OF THE PROJECT GUTENBERG EBOOK[^\n]*\*{3}/i
-const END_MARKER   = /\*{3}\s*END OF THE PROJECT GUTENBERG EBOOK[^\n]*\*{3}/i
-
 function sleep(ms: number) {
-  return new Promise(resolve => setTimeout(resolve, ms))
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 async function fetchBookText(id: number): Promise<string | null> {
@@ -599,7 +607,7 @@ async function fetchBookText(id: number): Promise<string | null> {
       const res = await fetch(url, { signal: AbortSignal.timeout(30_000) })
       if (!res.ok) continue
       const text = await res.text()
-      if (text.length < 1000) continue // sanity check — real books are much larger
+      if (text.length < 1000) continue
       return text
     } catch {
       // try next URL
@@ -608,65 +616,94 @@ async function fetchBookText(id: number): Promise<string | null> {
   return null
 }
 
-function stripBoilerplate(raw: string): string {
-  const startMatch = raw.match(START_MARKER)
-  const endMatch   = raw.match(END_MARKER)
+/**
+ * Prefer the short hand-written title when the Gutenberg title just extends it
+ * ("A Christmas Carol in Prose; Being a Ghost Story..." -> "A Christmas Carol").
+ * Otherwise (the list's ID points at a different book) use the header title
+ * without its subtitle.
+ */
+function pickTitle(listTitle: string, headerTitle: string | undefined): string {
+  if (!headerTitle) return listTitle
+  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  if (norm(headerTitle).startsWith(norm(listTitle))) return listTitle
+  return headerTitle.split(/;|, or,|: being/i)[0].trim().slice(0, 200) || listTitle
+}
 
-  if (!startMatch || startMatch.index === undefined) return raw.trim()
-
-  const bodyStart = startMatch.index + startMatch[0].length
-  const bodyEnd   = endMatch?.index ?? raw.length
-
-  return raw.slice(bodyStart, bodyEnd).trim()
+/** --fix-titles: re-apply pickTitle to books already in the database */
+async function fixTitles() {
+  const supabase = createServiceRoleClient()
+  const { data } = await supabase.from('books').select('id, title, gutenberg_id').not('gutenberg_id', 'is', null)
+  const byId = new Map(BOOKS.map((b) => [b.id, b.title]))
+  let fixed = 0
+  for (const row of data ?? []) {
+    const listTitle = byId.get(row.gutenberg_id)
+    const next = listTitle ? pickTitle(listTitle, row.title) : row.title.split(/;|, or,|: being/i)[0].trim()
+    if (next && next !== row.title) {
+      const { error } = await supabase.from('books').update({ title: next }).eq('id', row.id)
+      if (!error) {
+        fixed++
+        console.log(`"${row.title}" -> "${next}"`)
+      }
+    }
+  }
+  console.log(`Fixed ${fixed} titles.`)
 }
 
 async function seedBooks() {
   const supabase = createServiceRoleClient()
+  const only = process.argv.slice(2).map(Number).filter((n) => Number.isInteger(n) && n > 0)
+  const list = only.length ? BOOKS.filter((b) => only.includes(b.id)) : BOOKS
 
-  console.log('📚 Seeding books from Project Gutenberg...\n')
+  const { data: existing, error: listErr } = await supabase.from('books').select('gutenberg_id').not('gutenberg_id', 'is', null)
+  if (listErr) throw listErr
+  const have = new Set((existing ?? []).map((b) => b.gutenberg_id))
+  const { data: titles } = await supabase.from('books').select('title').eq('is_public', true)
+  const seenTitles = new Set((titles ?? []).map((b) => (b.title as string).toLowerCase()))
 
-  for (const book of BOOKS) {
-    // Idempotency: skip if title already exists
-    const { data: existing } = await supabase
-      .from('books')
-      .select('id')
-      .eq('title', book.title)
-      .maybeSingle()
-
-    if (existing) {
-      console.log(`⏭  Skipping "${book.title}" — already in DB`)
-      continue
-    }
-
-    console.log(`⬇️  Fetching "${book.title}" (Gutenberg ID ${book.id})...`)
+  console.log(`Seeding ${list.length} books from Project Gutenberg (${have.size} already present)\n`)
+  let added = 0
+  for (const book of list) {
+    if (have.has(book.id)) continue
+    process.stdout.write(`- ${book.title} (#${book.id})... `)
     const raw = await fetchBookText(book.id)
-
     if (!raw) {
-      console.error(`❌ Could not download "${book.title}" — all URLs failed`)
+      console.log('download failed')
       continue
     }
-
-    const content = stripBoilerplate(raw)
-    console.log(`   Stripped to ${content.length.toLocaleString()} characters`)
-
-    const { error } = await supabase
-      .from('books')
-      .insert({ title: book.title, author: book.author, content, created_by: null })
-
-    if (error) {
-      console.error(`❌ Insert failed for "${book.title}": ${error.message}`)
-    } else {
-      console.log(`✅ Inserted "${book.title}" by ${book.author}`)
+    const content = normalizeBookText(stripGutenbergBoilerplate(raw))
+    if (content.length < 1000) {
+      console.log('text too short after cleanup, skipped')
+      continue
     }
-
-    // Be polite to Gutenberg's servers
-    await sleep(1000)
+    // Trust the file's own header over the hand-written list (some IDs in
+    // the list point at a different book).
+    const header = (field: string) => raw.match(new RegExp(`^${field}:\\s*(.+?)\\s*$`, 'm'))?.[1]
+    const title = pickTitle(book.title, header('Title'))
+    const author = (header('Author') ?? book.author).split(/\s+and\s+|;/)[0].trim().slice(0, 120) || book.author
+    if (seenTitles.has(title.toLowerCase())) {
+      console.log(`duplicate of "${title}", skipped`)
+      continue
+    }
+    seenTitles.add(title.toLowerCase())
+    const { error } = await supabase.from('books').insert({
+      title,
+      author,
+      content,
+      is_public: true,
+      gutenberg_id: book.id,
+      created_by: null,
+    })
+    if (error) console.log(`insert failed: ${error.message}`)
+    else {
+      added++
+      console.log(`"${title}" by ${author}, ${content.length.toLocaleString()} chars`)
+    }
+    await sleep(500) // be polite to Gutenberg
   }
-
-  console.log('\nDone.')
+  console.log(`\nDone. Added ${added} books.`)
 }
 
-seedBooks().catch(err => {
+;(process.argv.includes('--fix-titles') ? fixTitles() : seedBooks()).catch((err) => {
   console.error('Fatal:', err)
   process.exit(1)
 })

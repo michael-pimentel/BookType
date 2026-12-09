@@ -1,295 +1,234 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { UserAvatar } from '@/components/UserAvatar'
 import { useAuth } from '@/contexts/AuthContext'
-import { ArrowLeft, User, Camera, Mail, Key, Trash2 } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
+import { useToast } from '@/hooks/use-toast'
+import { Camera, Loader2, Trash2 } from 'lucide-react'
+
+const USERNAME_RE = /^[A-Za-z0-9_]{3,30}$/
 
 export default function SettingsPage() {
-  const { user } = useAuth()
+  const { user, profile, refreshProfile, loading } = useAuth()
   const router = useRouter()
-  const [isChangingPassword, setIsChangingPassword] = useState(false)
+  const { toast } = useToast()
 
-  // Get user initials for avatar fallback
-  const getUserInitials = () => {
-    if (!user?.email) return 'U'
-    const emailName = user.email.split('@')[0]
-    return emailName.charAt(0).toUpperCase()
+  const [username, setUsername] = useState('')
+  const [displayName, setDisplayName] = useState('')
+  const [bio, setBio] = useState('')
+  const [savingProfile, setSavingProfile] = useState(false)
+  const [profileError, setProfileError] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  const [password, setPassword] = useState('')
+  const [password2, setPassword2] = useState('')
+  const [savingPw, setSavingPw] = useState(false)
+  const [pwError, setPwError] = useState('')
+
+  const [confirmText, setConfirmText] = useState('')
+  const [deleting, setDeleting] = useState(false)
+
+  useEffect(() => {
+    if (profile) {
+      setUsername(profile.username)
+      setDisplayName(profile.display_name ?? '')
+      setBio(profile.bio ?? '')
+    }
+  }, [profile])
+
+  if (loading || !user || !profile) {
+    return <div className="flex min-h-[50vh] items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
   }
 
-  const handleDeleteAccount = async () => {
-    // TODO: Implement account deletion logic
-    // This should:
-    // 1. Delete all user data (books, progress, etc.)
-    // 2. Delete the user account from Supabase
-    // 3. Sign out the user
-    // 4. Redirect to home page
-    alert('Account deletion not yet implemented')
-  }
-
-  const handleChangePassword = () => {
-    // TODO: Implement password change logic
-    // This should:
-    // 1. Show a modal or form for current password and new password
-    // 2. Call Supabase auth.updateUser() with new password
-    // 3. Handle errors appropriately
-    setIsChangingPassword(true)
-    setTimeout(() => {
-      alert('Password change not yet implemented')
-      setIsChangingPassword(false)
-    }, 500)
-  }
-
-  const handleUploadPicture = () => {
-    // TODO: Implement profile picture upload
-    // This should:
-    // 1. Allow user to select an image file
-    // 2. Upload to Supabase Storage or similar
-    // 3. Update user metadata with image URL
-    // 4. Refresh the avatar display
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = 'image/*'
-    input.onchange = (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0]
-      if (file) {
-        // TODO: Upload file and update user profile
-        alert('Profile picture upload not yet implemented')
+  const saveProfile = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setProfileError('')
+    if (!USERNAME_RE.test(username)) return setProfileError('Usernames are 3–30 letters, numbers or underscores.')
+    setSavingProfile(true)
+    if (username.toLowerCase() !== profile.username.toLowerCase()) {
+      const { data: available } = await supabase.rpc('username_available', { p_username: username })
+      if (!available) {
+        setSavingProfile(false)
+        return setProfileError('That username is taken.')
       }
     }
-    input.click()
+    const { error } = await supabase
+      .from('profiles')
+      .update({ username, display_name: displayName.trim().slice(0, 50) || null, bio: bio.trim().slice(0, 300) || null })
+      .eq('id', user.id)
+    setSavingProfile(false)
+    if (error) return setProfileError(error.code === '23505' ? 'That username is taken.' : error.message)
+    await refreshProfile()
+    router.refresh()
+    toast({ title: 'Profile saved' })
   }
 
-  if (!user) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
-        <Card className="w-full max-w-md">
-          <CardHeader className="text-center">
-            <CardTitle>Sign In Required</CardTitle>
-            <CardDescription>
-              Please sign in to access your settings
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/">
-              <Button className="w-full">Go to Home</Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
-    )
+  const uploadAvatar = async (file: File) => {
+    if (!file.type.startsWith('image/')) return toast({ title: 'Please choose an image', variant: 'destructive' })
+    if (file.size > 2 * 1024 * 1024) return toast({ title: 'Image must be under 2 MB', variant: 'destructive' })
+    setUploading(true)
+    try {
+      const ext = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '')
+      const path = `${user.id}/avatar-${Date.now()}.${ext}`
+      const { error: upErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true, contentType: file.type })
+      if (upErr) throw upErr
+      const { data } = supabase.storage.from('avatars').getPublicUrl(path)
+      const { error } = await supabase.from('profiles').update({ avatar_url: data.publicUrl }).eq('id', user.id)
+      if (error) throw error
+      await refreshProfile()
+      toast({ title: 'Photo updated' })
+    } catch (err) {
+      toast({ title: 'Upload failed', description: err instanceof Error ? err.message : undefined, variant: 'destructive' })
+    } finally {
+      setUploading(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
   }
+
+  const removeAvatar = async () => {
+    await supabase.from('profiles').update({ avatar_url: null }).eq('id', user.id)
+    await refreshProfile()
+  }
+
+  const changePassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setPwError('')
+    if (password.length < 8) return setPwError('Use at least 8 characters.')
+    if (password !== password2) return setPwError("Passwords don't match.")
+    setSavingPw(true)
+    const { error } = await supabase.auth.updateUser({ password })
+    setSavingPw(false)
+    if (error) return setPwError(error.message)
+    setPassword('')
+    setPassword2('')
+    toast({ title: 'Password updated' })
+  }
+
+  const deleteAccount = async () => {
+    setDeleting(true)
+    const { error } = await supabase.rpc('delete_my_account')
+    if (error) {
+      setDeleting(false)
+      return toast({ title: 'Could not delete account', description: error.message, variant: 'destructive' })
+    }
+    await supabase.auth.signOut()
+    window.location.href = '/'
+  }
+
+  const name = displayName || username
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
-        {/* Back Button / Breadcrumb */}
-        <Link
-          href="/"
-          className="inline-flex items-center text-sm text-gray-600 hover:text-gray-900 mb-6 transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded-sm"
-          aria-label="Go back to home"
-        >
-          <ArrowLeft className="h-4 w-4 mr-2" aria-hidden="true" />
-          Back to Home
-        </Link>
+    <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-b from-stone-50 to-stone-100">
+      <div className="container mx-auto max-w-2xl space-y-6 px-4 py-8">
+        <h1 className="text-3xl font-bold tracking-tight text-gray-900">Settings</h1>
 
-        {/* Page Header */}
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-2">Settings</h1>
-          <p className="text-gray-600">
-            Manage your account settings and preferences
-          </p>
-        </div>
-
-        {/* Profile Picture Section */}
-        <Card className="mb-6">
+        <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Camera className="h-5 w-5" aria-hidden="true" />
-              Profile Picture
-            </CardTitle>
-            <CardDescription>
-              Update your profile picture that will be displayed across the app
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-6">
-              <Avatar className="h-24 w-24">
-                <AvatarImage src={user.user_metadata?.avatar_url} alt={user.email || 'User'} />
-                <AvatarFallback className="text-2xl bg-primary/10 text-primary">
-                  {getUserInitials()}
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex flex-col gap-2">
-                <p className="text-sm text-muted-foreground">
-                  Recommended: Square image, at least 400x400 pixels
-                </p>
-                <Button
-                  onClick={handleUploadPicture}
-                  variant="outline"
-                  className="w-fit"
-                  aria-label="Change profile picture"
-                >
-                  <Camera className="h-4 w-4 mr-2" aria-hidden="true" />
-                  Change Picture
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Account Information Section */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <User className="h-5 w-5" aria-hidden="true" />
-              Account Information
-            </CardTitle>
-            <CardDescription>
-              View and manage your account details
-            </CardDescription>
+            <CardTitle>Profile</CardTitle>
+            <CardDescription>This is what friends see on the leaderboard and your profile.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            {/* Email Field */}
-            <div className="space-y-2">
-              <Label htmlFor="email" className="flex items-center gap-2">
-                <Mail className="h-4 w-4" aria-hidden="true" />
-                Email Address
-              </Label>
-              <Input
-                id="email"
-                type="email"
-                value={user.email || ''}
-                readOnly
-                disabled
-                className="bg-muted cursor-not-allowed"
-                aria-label="Email address (read-only)"
-              />
-              <p className="text-xs text-muted-foreground">
-                Your email address cannot be changed at this time
-              </p>
+            <div className="flex items-center gap-4">
+              <UserAvatar name={name} url={profile.avatar_url} className="h-20 w-20 text-xl" />
+              <div className="flex flex-wrap gap-2">
+                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden"
+                  onChange={(e) => e.target.files?.[0] && uploadAvatar(e.target.files[0])} />
+                <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={uploading}>
+                  {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />} Change photo
+                </Button>
+                {profile.avatar_url && <Button variant="ghost" onClick={removeAvatar}>Remove</Button>}
+              </div>
             </div>
 
-            {/* Change Password Button */}
-            <div className="space-y-2">
-              <Label className="flex items-center gap-2">
-                <Key className="h-4 w-4" aria-hidden="true" />
-                Password
-              </Label>
-              <Button
-                onClick={handleChangePassword}
-                variant="outline"
-                disabled={isChangingPassword}
-                className="w-full sm:w-auto"
-                aria-label="Change password"
-              >
-                {isChangingPassword ? (
-                  <>
-                    <span className="mr-2">Processing...</span>
-                  </>
-                ) : (
-                  <>
-                    <Key className="h-4 w-4 mr-2" aria-hidden="true" />
-                    Change Password
-                  </>
-                )}
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                Update your password to keep your account secure
-              </p>
-            </div>
+            <form onSubmit={saveProfile} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="username">Username</Label>
+                <Input id="username" value={username} onChange={(e) => setUsername(e.target.value.trim())} maxLength={30} />
+                <p className="text-xs text-muted-foreground">Your profile lives at /profile/{username || '…'}</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="display">Display name</Label>
+                <Input id="display" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={50} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="bio">Bio</Label>
+                <Textarea id="bio" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} rows={3} placeholder="Currently typing Moby-Dick, one whale at a time." />
+                <p className="text-right text-xs text-muted-foreground">{bio.length}/300</p>
+              </div>
+              {profileError && <p className="text-sm text-red-600">{profileError}</p>}
+              <Button type="submit" disabled={savingProfile}>{savingProfile && <Loader2 className="h-4 w-4 animate-spin" />} Save profile</Button>
+            </form>
           </CardContent>
         </Card>
 
-        {/* Danger Zone Section */}
-        <Card className="border-destructive/50 bg-destructive/5">
+        <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-destructive">
-              <Trash2 className="h-5 w-5" aria-hidden="true" />
-              Danger Zone
-            </CardTitle>
-            <CardDescription className="text-destructive/80">
-              Irreversible and destructive actions
-            </CardDescription>
+            <CardTitle>Password</CardTitle>
+            <CardDescription>Signed in as {user.email}</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              <div>
-                <h3 className="text-sm font-semibold text-destructive mb-2">
-                  Delete Account
-                </h3>
-                <p className="text-sm text-muted-foreground mb-4">
-                  Once you delete your account, there is no going back. All your
-                  data, including books, progress, and achievements will be
-                  permanently deleted.
-                </p>
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button
-                      variant="destructive"
-                      className="w-full sm:w-auto"
-                      aria-label="Delete account"
-                    >
-                      <Trash2 className="h-4 w-4 mr-2" aria-hidden="true" />
-                      Delete Account
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        This action cannot be undone. This will permanently delete
-                        your account and remove all your data from our servers.
-                        <br />
-                        <br />
-                        This includes:
-                        <ul className="list-disc list-inside mt-2 space-y-1">
-                          <li>All books you&apos;ve created</li>
-                          <li>Your typing progress and statistics</li>
-                          <li>Your account profile and settings</li>
-                        </ul>
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction
-                        onClick={handleDeleteAccount}
-                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                      >
-                        Yes, delete my account
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
+            <form onSubmit={changePassword} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="pw">New password</Label>
+                  <Input id="pw" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="pw2">Confirm</Label>
+                  <Input id="pw2" type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} />
+                </div>
               </div>
-            </div>
+              {pwError && <p className="text-sm text-red-600">{pwError}</p>}
+              <Button type="submit" variant="outline" disabled={savingPw || !password}>{savingPw && <Loader2 className="h-4 w-4 animate-spin" />} Update password</Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card className="border-red-200">
+          <CardHeader>
+            <CardTitle className="text-red-700">Delete account</CardTitle>
+            <CardDescription>Permanently deletes your profile, progress, stats, friends and private books. This can&apos;t be undone.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <AlertDialog onOpenChange={() => setConfirmText('')}>
+              <AlertDialogTrigger asChild>
+                <Button variant="destructive"><Trash2 className="h-4 w-4" /> Delete my account</Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Everything is removed immediately and can&apos;t be recovered. Type <strong>{profile.username}</strong> to confirm.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <Input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder={profile.username} />
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    disabled={confirmText !== profile.username || deleting}
+                    onClick={(e) => { e.preventDefault(); void deleteAccount() }}
+                  >
+                    {deleting && <Loader2 className="h-4 w-4 animate-spin" />} Delete forever
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </CardContent>
         </Card>
       </div>
     </div>
   )
 }
-

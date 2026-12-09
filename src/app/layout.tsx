@@ -1,41 +1,41 @@
-import type { Metadata } from 'next'
-import { Inter, Playfair_Display } from 'next/font/google'
+import type { Metadata, Viewport } from 'next'
+import { Inter, Literata } from 'next/font/google'
 import './globals.css'
 import { Providers } from '@/components/Providers'
 import Header from '@/components/Header'
+import { getServerUser } from '@/lib/supabase-server'
+import { siteUrl } from '@/lib/env'
 
-const inter = Inter({ 
-  subsets: ['latin'],
-  variable: '--font-sans',
-})
-
-const playfair = Playfair_Display({ 
-  subsets: ['latin'],
-  weight: ['400', '700'],
-  variable: '--font-serif',
-})
+const inter = Inter({ subsets: ['latin'], variable: '--font-sans' })
+const literata = Literata({ subsets: ['latin'], variable: '--font-book' })
 
 export const metadata: Metadata = {
-  title: 'BookType - Type Your Favorite Books',
-  description: 'A typing practice app where you can type out your favorite books and track your progress',
-  icons: {
-    icon: '/favicon.svg',
+  metadataBase: new URL(siteUrl()),
+  title: { default: 'BookType: type your way through great books', template: '%s · BookType' },
+  description:
+    'Practice typing by typing out entire books. Live WPM and accuracy, saved progress, and a leaderboard to race your friends.',
+  icons: { icon: '/favicon.svg' },
+  openGraph: {
+    title: 'BookType',
+    description: 'Type your way through great books. Race your friends on the leaderboard.',
+    type: 'website',
+    siteName: 'BookType',
   },
+  twitter: { card: 'summary_large_image' },
 }
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+export const viewport: Viewport = {
+  themeColor: '#16a34a',
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { user } = await getServerUser()
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${playfair.variable} font-sans`}>
-        <Providers>
+      <body className={`${inter.variable} ${literata.variable} font-sans min-h-screen bg-background antialiased`}>
+        <Providers initialUser={user}>
           <Header />
-          <main className="pt-16">
-            {children}
-          </main>
+          <main className="pt-16">{children}</main>
         </Providers>
       </body>
     </html>
