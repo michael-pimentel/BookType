@@ -56,7 +56,7 @@ export default function ResetPasswordPage() {
                 <Label htmlFor="pw2">Confirm password</Label>
                 <Input id="pw2" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
               </div>
-              {error && <p className="text-sm text-red-600">{error}</p>}
+              {error && <p className="text-sm text-destructive">{error}</p>}
               <Button type="submit" className="w-full" disabled={saving}>
                 {saving && <Loader2 className="h-4 w-4 animate-spin" />} Update password
               </Button>

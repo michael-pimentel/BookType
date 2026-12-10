@@ -42,3 +42,27 @@ describe('stripGutenbergBoilerplate with CRLF and credits', () => {
     expect(out).toBe('CHAPTER I\nIt begins here. Still here.')
   })
 })
+
+describe('characters a keyboard cannot type', () => {
+  it('accepts any key for Greek letters and symbols', () => {
+    expect(charsMatch('a', 'α')).toBe(true)
+    expect(charsMatch('3', '£')).toBe(true)
+    expect(charsMatch('x', '½')).toBe(true)
+  })
+
+  it('but not a space, which would put you out of step', () => {
+    expect(charsMatch(' ', 'α')).toBe(false)
+    expect(charsMatch('\n', '°')).toBe(false)
+  })
+
+  it('maps look-alikes to their plain letters', () => {
+    expect(charsMatch('s', 'ſ')).toBe(true)
+    expect(charsMatch('2', '²')).toBe(true)
+    expect(charsMatch(',', '，')).toBe(true)
+  })
+
+  it('still requires the right key for ordinary characters', () => {
+    expect(charsMatch('x', 'a')).toBe(false)
+    expect(charsMatch('9', '(')).toBe(false)
+  })
+})

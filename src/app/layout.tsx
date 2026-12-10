@@ -5,6 +5,7 @@ import { Providers } from '@/components/Providers'
 import Header from '@/components/Header'
 import { getServerUser } from '@/lib/supabase-server'
 import { siteUrl } from '@/lib/env'
+import { themeScript } from '@/lib/theme'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans' })
 const literata = Literata({ subsets: ['latin'], variable: '--font-book' })
@@ -25,13 +26,20 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#16a34a',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#faf8f4' },
+    { media: '(prefers-color-scheme: dark)', color: '#151312' },
+  ],
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { user } = await getServerUser()
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Sets the dark class before paint so there's no flash of the wrong theme */}
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className={`${inter.variable} ${literata.variable} font-sans min-h-screen bg-background antialiased`}>
         <Providers initialUser={user}>
           <Header />

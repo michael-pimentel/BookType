@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { getServerUser } from '@/lib/supabase-server'
 import TypingClient from './TypingClient'
 import { UUID_RE } from '@/lib/api'
+import type { Chapter } from '@/lib/chapters'
 
 interface Props {
   params: Promise<{ bookId: string }>
@@ -16,7 +17,7 @@ async function loadBook(bookId: string) {
   const { supabase, user } = await getServerUser()
   const { data: book } = await supabase
     .from('books')
-    .select('id, title, author, char_count, is_public, created_by')
+    .select('id, title, author, char_count, is_public, created_by, chapters')
     .eq('id', bookId)
     .maybeSingle()
   return book ? { book, user, supabase } : null
@@ -60,6 +61,7 @@ export default async function TypingPage({ params }: Props) {
 
   return (
     <TypingClient
+      chapters={Array.isArray(book.chapters) ? (book.chapters as Chapter[]) : []}
       key={`${bookId}:${position}`}
       book={{ id: book.id, title: book.title, author: book.author, charCount: book.char_count }}
       initialText={chunk}

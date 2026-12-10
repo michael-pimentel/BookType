@@ -6,6 +6,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { normalizeBookText, stripGutenbergBoilerplate } from '../src/lib/text'
+import { detectChapters } from '../src/lib/chapters'
 
 function createServiceRoleClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -589,6 +590,42 @@ const BOOKS = [
   // Science classics
   { id: 2300,  title: 'The Descent of Man',                           author: 'Charles Darwin' },
   { id: 944,   title: 'The Voyage of the Beagle',                     author: 'Charles Darwin' },
+  // ---- Short reads and popular additions (Dec 2026) ----
+  { id: 7256,  title: 'The Gift of the Magi',                         author: 'O. Henry' },
+  { id: 41,    title: 'The Legend of Sleepy Hollow',                  author: 'Washington Irving' },
+  { id: 1080,  title: 'A Modest Proposal',                            author: 'Jonathan Swift' },
+  { id: 11231, title: 'Bartleby, the Scrivener',                      author: 'Herman Melville' },
+  { id: 375,   title: 'An Occurrence at Owl Creek Bridge',            author: 'Ambrose Bierce' },
+  { id: 932,   title: 'The Fall of the House of Usher',               author: 'Edgar Allan Poe' },
+  { id: 68283, title: 'The Call of Cthulhu',                          author: 'H. P. Lovecraft' },
+  { id: 50133, title: 'The Dunwich Horror',                           author: 'H. P. Lovecraft' },
+  { id: 902,   title: 'The Happy Prince and Other Tales',             author: 'Oscar Wilde' },
+  { id: 11757, title: 'The Velveteen Rabbit',                         author: 'Margery Williams' },
+  { id: 14838, title: 'The Tale of Peter Rabbit',                     author: 'Beatrix Potter' },
+  { id: 2781,  title: 'Just So Stories',                              author: 'Rudyard Kipling' },
+  { id: 844,   title: 'The Importance of Being Earnest',              author: 'Oscar Wilde' },
+  { id: 2542,  title: "A Doll's House",                               author: 'Henrik Ibsen' },
+  { id: 1934,  title: 'Songs of Innocence and of Experience',         author: 'William Blake' },
+  { id: 1041,  title: "Shakespeare's Sonnets",                        author: 'William Shakespeare' },
+  { id: 147,   title: 'Common Sense',                                 author: 'Thomas Paine' },
+  { id: 35,    title: 'The Time Machine',                             author: 'H. G. Wells' },
+  { id: 36,    title: 'The War of the Worlds',                        author: 'H. G. Wells' },
+  { id: 5230,  title: 'The Invisible Man',                            author: 'H. G. Wells' },
+  { id: 55,    title: 'The Wonderful Wizard of Oz',                   author: 'L. Frank Baum' },
+  { id: 120,   title: 'Treasure Island',                              author: 'Robert Louis Stevenson' },
+  { id: 74,    title: 'The Adventures of Tom Sawyer',                 author: 'Mark Twain' },
+  { id: 64317, title: 'The Great Gatsby',                             author: 'F. Scott Fitzgerald' },
+  { id: 863,   title: 'The Mysterious Affair at Styles',              author: 'Agatha Christie' },
+  { id: 1155,  title: 'The Secret Adversary',                         author: 'Agatha Christie' },
+  { id: 2500,  title: 'Siddhartha',                                   author: 'Hermann Hesse' },
+  { id: 2680,  title: 'Meditations',                                  author: 'Marcus Aurelius' },
+  { id: 16328, title: 'Beowulf',                                      author: 'Anonymous' },
+  { id: 33,    title: 'The Scarlet Letter',                           author: 'Nathaniel Hawthorne' },
+  { id: 768,   title: 'Wuthering Heights',                            author: 'Emily Bront\u00eb' },
+  { id: 829,   title: "Gulliver's Travels",                           author: 'Jonathan Swift' },
+  { id: 2814,  title: 'Dubliners',                                    author: 'James Joyce' },
+  { id: 408,   title: 'The Souls of Black Folk',                      author: 'W. E. B. Du Bois' },
+  { id: 23,    title: 'Narrative of the Life of Frederick Douglass',  author: 'Frederick Douglass' },
 ]
 
 const GUTENBERG_URLS = (id: number) => [
@@ -689,6 +726,7 @@ async function seedBooks() {
       title,
       author,
       content,
+      chapters: detectChapters(content),
       is_public: true,
       gutenberg_id: book.id,
       created_by: null,

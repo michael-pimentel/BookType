@@ -19,6 +19,7 @@ export interface SessionPayload {
   correctKeystrokes: number
   errors: number
   activeMs: number
+  skippedChars: number
 }
 
 export type SyncStatus = 'idle' | 'pending' | 'saving' | 'saved' | 'error' | 'conflict' | 'offline'
@@ -36,7 +37,7 @@ const MAX_INTERVAL_MS = 15000
 function sameTotals(a: SessionPayload | null, b: SessionPayload) {
   return (
     !!a && a.sessionId === b.sessionId && a.endPosition === b.endPosition &&
-    a.keystrokes === b.keystrokes && a.activeMs === b.activeMs
+    a.keystrokes === b.keystrokes && a.activeMs === b.activeMs && a.skippedChars === b.skippedChars
   )
 }
 
@@ -56,7 +57,7 @@ export function useSessionSync({ enabled, getPayload, onSaved, onConflict }: Opt
   const send = useCallback(async (): Promise<void> => {
     if (!enabled || halted.current) return
     const payload = cb.current.getPayload()
-    if (!payload || payload.keystrokes === 0 || sameTotals(lastSent.current, payload)) {
+    if (!payload || (payload.keystrokes === 0 && payload.skippedChars === 0) || sameTotals(lastSent.current, payload)) {
       dirty.current = false
       return
     }
@@ -135,7 +136,7 @@ export function useSessionSync({ enabled, getPayload, onSaved, onConflict }: Opt
     const beacon = () => {
       if (halted.current) return
       const payload = cb.current.getPayload()
-      if (!payload || payload.keystrokes === 0 || sameTotals(lastSent.current, payload)) return
+      if (!payload || (payload.keystrokes === 0 && payload.skippedChars === 0) || sameTotals(lastSent.current, payload)) return
       const ok = navigator.sendBeacon?.('/api/sessions', new Blob([JSON.stringify(payload)], { type: 'application/json' }))
       if (ok) lastSent.current = payload
     }

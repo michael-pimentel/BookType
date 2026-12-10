@@ -12,6 +12,11 @@
 //     uncorrected mistakes.
 //   * You can't get more than MAX_ERROR_RUN characters past an uncorrected
 //     mistake, so you never type a whole paragraph out of sync.
+//   * Tab skips the rest of the current word (and the space after it).
+//     Skipped characters advance your position but count as neither typed
+//     characters nor keystrokes, so they never inflate WPM or accuracy.
+//   * With ignoreCase on, a lowercase letter matches an uppercase one, for
+//     books with whole passages in CAPITALS.
 //
 // Stats (standard definitions)
 //   * keystrokes          every character key (Backspace is not a keystroke)
@@ -19,12 +24,15 @@
 //   * accuracy            correct / keystrokes
 //   * active time         time between keystrokes, each gap capped at
 //                         MAX_GAP_MS so walking away doesn't count
-//   * net WPM             (verified - startPos) / 5 / active minutes
+//   * net WPM             (verified - startPos - skipped) / 5 / active minutes
 //   * recent WPM          correct keystrokes in the last ~10 s of active
 //                         time / 5 / that window
 // ============================================================================
 
 import { charsMatch } from '@/lib/text'
+
+/** Longest run a single Tab will skip, so it can't jump over a whole paragraph */
+export const MAX_SKIP = 40
 
 export const MAX_GAP_MS = 3000
 export const MAX_ERROR_RUN = 8
@@ -41,10 +49,14 @@ export interface EngineInit {
   total: number
   /** Position this session starts at (saved progress) */
   startPos: number
+  /** Let lowercase letters match uppercase ones */
+  ignoreCase?: boolean
 }
 
 export interface EngineStats {
+  /** Characters actually typed (excludes skipped words) */
   charsTyped: number
+  skippedChars: number
   keystrokes: number
   correctKeystrokes: number
   errors: number
@@ -63,6 +75,10 @@ export class TypingEngine {
   readonly startPos: number
 
   private buffer: string[] = []
+  /** Parallel to buffer: true where the character was skipped with Tab */
+  private skipFlags: boolean[] = []
+  private skippedCount = 0
+  private _ignoreCase: boolean
   private firstError = -1 // index into buffer, -1 = none
   private wrongCount = 0
 
@@ -82,6 +98,32 @@ export class TypingEngine {
     this.offset = init.offset
     this.total = init.total
     this.startPos = init.startPos
+    this._ignoreCase = !!init.ignoreCase
+  }
+
+  // ---- matching -----------------------------------------------------------
+
+  get ignoreCase(): boolean {
+    return this._ignoreCase
+  }
+
+  /** Change case sensitivity; mistakes already on screen are re-checked */
+  set ignoreCase(v: boolean) {
+    if (v === this._ignoreCase) return
+    this._ignoreCase = v
+    this.firstError = -1
+    this.wrongCount = 0
+    for (let i = 0; i < this.buffer.length; i++) {
+      if (this.isWrong(this.startPos + i)) {
+        this.wrongCount++
+        if (this.firstError === -1) this.firstError = i
+      }
+    }
+  }
+
+  private matches(typed: string, expected: string): boolean {
+    if (charsMatch(typed, expected)) return true
+    return this._ignoreCase && charsMatch(typed.toLowerCase(), expected.toLowerCase())
   }
 
   // ---- text -------------------------------------------------------------
@@ -131,8 +173,14 @@ export class TypingEngine {
   isWrong(pos: number): boolean {
     const i = pos - this.startPos
     if (i < 0 || i >= this.buffer.length) return false
+    if (this.skipFlags[i]) return false
     const expected = this.charAt(pos)
-    return expected === undefined || !charsMatch(this.buffer[i], expected)
+    return expected === undefined || !this.matches(this.buffer[i], expected)
+  }
+
+  /** True if the character at `pos` was skipped with Tab this session */
+  isSkipped(pos: number): boolean {
+    return !!this.skipFlags[pos - this.startPos]
   }
 
   /** What the user actually typed at `pos`, if inside this session */
@@ -164,9 +212,10 @@ export class TypingEngine {
     this.tick(now)
     const idx = this.buffer.length
     this.buffer.push(ch)
+    this.skipFlags.push(false)
     this.keystrokes++
 
-    if (charsMatch(ch, expected)) {
+    if (this.matches(ch, expected)) {
       this.correctKeystrokes++
       this.correctTimes.push(this.activeMs)
       if (this.correctTimes.length > 400) this.correctTimes.splice(0, 200)
@@ -183,7 +232,9 @@ export class TypingEngine {
     this.tick(now)
     const idx = this.buffer.length - 1
     if (this.isWrong(this.startPos + idx)) this.wrongCount--
+    if (this.skipFlags[idx]) this.skippedCount--
     this.buffer.pop()
+    this.skipFlags.pop()
     if (this.firstError === idx) this.firstError = -1
     return true
   }
@@ -200,10 +251,53 @@ export class TypingEngine {
     return true
   }
 
+  /**
+   * Tab: skip the rest of the current word and the space after it.
+   * Mistakes in the current word are thrown away first; a mistake in an
+   * earlier word has to be fixed before you can skip.
+   * Returns 'ok', 'blocked' (earlier mistake), 'end' or 'need-text'.
+   */
+  skipWord(now: number): InsertResult {
+    if (this.cursor >= this.total) return 'end'
+    // Drop what was typed of the current word if it contains a mistake
+    if (this.firstError !== -1) {
+      let wordStart = this.buffer.length
+      while (wordStart > 0 && !/\s/.test(this.charAt(this.startPos + wordStart - 1) ?? ' ')) wordStart--
+      if (this.firstError < wordStart) return 'blocked'
+      while (this.buffer.length > wordStart) this.backspace(now)
+    }
+    let n = 0
+    let pos = this.cursor
+    // Skip the word (or, if already at whitespace, the whitespace)
+    const atSpace = /\s/.test(this.charAt(pos) ?? '')
+    while (pos < this.total && n < MAX_SKIP) {
+      const ch = this.charAt(pos)
+      if (ch === undefined) break
+      if (/\s/.test(ch) !== atSpace) break
+      pos++
+      n++
+    }
+    // ...and one space after it
+    if (!atSpace && n < MAX_SKIP && /\s/.test(this.charAt(pos) ?? '')) {
+      pos++
+      n++
+    }
+    if (n === 0) return this.charAt(this.cursor) === undefined ? 'need-text' : 'end'
+    this.tick(now)
+    for (let p = this.cursor; this.buffer.length < pos - this.startPos; p++) {
+      this.buffer.push(this.charAt(p)!)
+      this.skipFlags.push(true)
+      this.skippedCount++
+    }
+    return 'ok'
+  }
+
   // ---- stats --------------------------------------------------------------
 
   stats(): EngineStats {
-    const charsTyped = this.verified - this.startPos
+    // Skips only happen with no mistake before them, so they are all inside
+    // the verified prefix.
+    const charsTyped = this.verified - this.startPos - this.skippedCount
     const enough = this.activeMs >= 2000 && charsTyped >= 5
     const wpm = enough ? (charsTyped / 5) / (this.activeMs / 60000) : null
 
@@ -218,6 +312,7 @@ export class TypingEngine {
 
     return {
       charsTyped,
+      skippedChars: this.skippedCount,
       keystrokes: this.keystrokes,
       correctKeystrokes: this.correctKeystrokes,
       errors: this.errors,

@@ -135,7 +135,7 @@ export function AuthForm({ initialMode = 'signin', next = '/library' }: { initia
   return (
     <div className="space-y-5">
       <div className="space-y-1 text-center">
-        <h1 className="text-2xl font-bold tracking-tight">
+        <h1 className="font-book font-semibold text-3xl tracking-tight">
           {mode === 'signup' ? 'Create your account' : mode === 'signin' ? 'Welcome back' : 'Reset your password'}
         </h1>
         <p className="text-sm text-muted-foreground">
@@ -164,13 +164,13 @@ export function AuthForm({ initialMode = 'signin', next = '/library' }: { initia
               />
               <span className="absolute right-3 top-1/2 -translate-y-1/2">
                 {usernameState === 'checking' && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-                {usernameState === 'ok' && <Check className="h-4 w-4 text-green-600" />}
-                {(usernameState === 'taken' || usernameState === 'invalid') && <X className="h-4 w-4 text-red-500" />}
+                {usernameState === 'ok' && <Check className="h-4 w-4 text-primary" />}
+                {(usernameState === 'taken' || usernameState === 'invalid') && <X className="h-4 w-4 text-destructive" />}
               </span>
             </div>
-            {usernameState === 'taken' && <p className="text-xs text-red-600">That username is taken.</p>}
+            {usernameState === 'taken' && <p className="text-xs text-destructive">That username is taken.</p>}
             {usernameState === 'invalid' && (
-              <p className="text-xs text-red-600">3–30 characters: letters, numbers and underscores only.</p>
+              <p className="text-xs text-destructive">3–30 characters: letters, numbers and underscores only.</p>
             )}
           </div>
         )}
@@ -203,7 +203,7 @@ export function AuthForm({ initialMode = 'signin', next = '/library' }: { initia
           </div>
         )}
 
-        {error && <div className="rounded-md bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</div>}
+        {error && <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive" role="alert">{error}</div>}
 
         <Button type="submit" className="w-full" disabled={loading}>
           {loading && <Loader2 className="h-4 w-4 animate-spin" />}

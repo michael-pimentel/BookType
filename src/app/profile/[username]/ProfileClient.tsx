@@ -35,20 +35,20 @@ export default function ProfileClient({ profile, stats, weekStats, books, activi
   const done = books.filter((b) => b.completed)
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-b from-stone-50 to-stone-100">
+    <div className="min-h-[calc(100vh-4rem)]">
       <div className="container mx-auto max-w-5xl px-4 py-8">
         {/* Header */}
         <Card className="mb-6">
           <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center">
             <UserAvatar name={name} url={profile.avatar_url} className="h-20 w-20 text-xl" />
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-2xl font-bold text-gray-900">{name}</h1>
+              <h1 className="truncate font-book font-semibold text-3xl tracking-tight text-foreground">{name}</h1>
               <p className="text-muted-foreground">@{profile.username}</p>
-              {profile.bio && <p className="mt-2 text-sm text-gray-700">{profile.bio}</p>}
+              {profile.bio && <p className="mt-2 text-sm text-foreground/80">{profile.bio}</p>}
               <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 <span>Joined {joined}</span>
                 <span className="flex items-center gap-1"><Users className="h-3 w-3" /> {friendsCount} friend{friendsCount === 1 ? '' : 's'}</span>
-                {streak > 0 && <span className="flex items-center gap-1 text-orange-600"><Flame className="h-3 w-3" /> {streak}-day streak</span>}
+                {streak > 0 && <span className="flex items-center gap-1 text-orange-600 dark:text-orange-400"><Flame className="h-3 w-3" /> {streak}-day streak</span>}
               </p>
             </div>
             <div className="flex shrink-0 gap-2">
@@ -120,7 +120,7 @@ function StatCard({ icon: Icon, label, value, unit, sub }: { icon: typeof Gauge;
         <div className="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <Icon className="h-3.5 w-3.5" /> {label}
         </div>
-        <div className="text-2xl font-bold tabular-nums text-gray-900">
+        <div className="text-2xl font-bold tabular-nums text-foreground">
           {value}{unit && <span className="ml-1 text-sm font-medium text-muted-foreground">{unit}</span>}
         </div>
         {sub && <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>}
@@ -142,7 +142,7 @@ function ActivityChart({ days }: { days: ActivityDay[] }) {
           return (
             <div key={d.day} className="group relative flex h-full flex-1 items-end" title={label}>
               <div
-                className={c > 0 ? 'w-full rounded-t bg-primary/80 group-hover:bg-primary' : 'w-full rounded-t bg-stone-200'}
+                className={c > 0 ? 'w-full rounded-t bg-primary/80 group-hover:bg-primary' : 'w-full rounded-t bg-muted'}
                 style={{ height: c > 0 ? `${Math.max(4, (c / max) * 100)}%` : '2px' }}
               />
             </div>
@@ -163,18 +163,18 @@ function BookRow({ book }: { book: UserBook }) {
   return (
     <div className="flex items-center gap-4 py-3">
       <div className="min-w-0 flex-1">
-        <Link href={`/type/${book.book_id}`} className="font-book font-medium text-gray-900 hover:underline">{book.title}</Link>
+        <Link href={`/type/${book.book_id}`} className="font-book font-medium text-foreground hover:underline">{book.title}</Link>
         <p className="truncate text-xs text-muted-foreground">
           {book.author}
           {num(book.chars_typed) > 0 && <> · {formatNumber(Math.round(num(book.chars_typed) / 5))} words · {num(book.wpm).toFixed(0)} WPM · {num(book.accuracy).toFixed(1)}%</>}
         </p>
-        <div className="mt-1.5 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-stone-200">
-          <div className={book.completed && pct === 0 ? 'h-full bg-green-500' : 'h-full bg-primary'} style={{ width: `${book.completed && pct === 0 ? 100 : pct}%` }} />
+        <div className="mt-1.5 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-muted">
+          <div className={book.completed && pct === 0 ? 'h-full bg-primary' : 'h-full bg-primary'} style={{ width: `${book.completed && pct === 0 ? 100 : pct}%` }} />
         </div>
       </div>
       <div className="shrink-0 text-right text-sm">
         {book.completed ? (
-          <span className="flex items-center gap-1 text-green-700"><CheckCircle2 className="h-4 w-4" /> {book.times_completed > 1 ? `${book.times_completed}×` : 'Finished'}</span>
+          <span className="flex items-center gap-1 text-primary"><CheckCircle2 className="h-4 w-4" /> {book.times_completed > 1 ? `${book.times_completed}×` : 'Finished'}</span>
         ) : (
           <span className="tabular-nums text-muted-foreground">{pct < 10 ? pct.toFixed(1) : Math.round(pct)}%</span>
         )}

@@ -28,7 +28,7 @@ export function InviteLink({ username }: { username: string }) {
     <div className="flex gap-2">
       <Input readOnly value={url} onFocus={(e) => e.target.select()} className="font-mono text-sm" aria-label="Invite link" />
       <Button variant="outline" onClick={copy} className="shrink-0">
-        {copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />} {copied ? 'Copied' : 'Copy'}
+        {copied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />} {copied ? 'Copied' : 'Copy'}
       </Button>
       {canShare && (
         <Button variant="outline" size="icon" onClick={share} aria-label="Share invite link" className="shrink-0">

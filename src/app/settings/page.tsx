@@ -130,9 +130,9 @@ export default function SettingsPage() {
   const name = displayName || username
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-b from-stone-50 to-stone-100">
+    <div className="min-h-[calc(100vh-4rem)]">
       <div className="container mx-auto max-w-2xl space-y-6 px-4 py-8">
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900">Settings</h1>
+        <h1 className="font-book font-semibold text-3xl tracking-tight text-foreground sm:text-4xl">Settings</h1>
 
         <Card>
           <CardHeader>
@@ -167,7 +167,7 @@ export default function SettingsPage() {
                 <Textarea id="bio" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={300} rows={3} placeholder="Currently typing Moby-Dick, one whale at a time." />
                 <p className="text-right text-xs text-muted-foreground">{bio.length}/300</p>
               </div>
-              {profileError && <p className="text-sm text-red-600">{profileError}</p>}
+              {profileError && <p className="text-sm text-destructive">{profileError}</p>}
               <Button type="submit" disabled={savingProfile}>{savingProfile && <Loader2 className="h-4 w-4 animate-spin" />} Save profile</Button>
             </form>
           </CardContent>
@@ -190,15 +190,15 @@ export default function SettingsPage() {
                   <Input id="pw2" type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} />
                 </div>
               </div>
-              {pwError && <p className="text-sm text-red-600">{pwError}</p>}
+              {pwError && <p className="text-sm text-destructive">{pwError}</p>}
               <Button type="submit" variant="outline" disabled={savingPw || !password}>{savingPw && <Loader2 className="h-4 w-4 animate-spin" />} Update password</Button>
             </form>
           </CardContent>
         </Card>
 
-        <Card className="border-red-200">
+        <Card className="border-destructive/30">
           <CardHeader>
-            <CardTitle className="text-red-700">Delete account</CardTitle>
+            <CardTitle className="text-destructive">Delete account</CardTitle>
             <CardDescription>Permanently deletes your profile, progress, stats, friends and private books. This can&apos;t be undone.</CardDescription>
           </CardHeader>
           <CardContent>

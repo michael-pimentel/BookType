@@ -15,18 +15,30 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { TypingEngine } from '@/lib/typing/engine'
+import { chapterIndexAt, firstChapter, type Chapter } from '@/lib/chapters'
 import { useSessionSync, type SyncStatus } from '@/hooks/useSessionSync'
+import { useReadAloud } from '@/hooks/useReadAloud'
 import { supabase } from '@/lib/supabase'
 import { formatDuration, formatNumber } from '@/lib/text'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import {
-  AlertTriangle, ArrowLeft, CheckCircle2, Cloud, CloudOff, Loader2, Minus, Plus, RotateCcw, Type, Trophy,
+  AlertTriangle, ArrowLeft, CaseSensitive, Check, CheckCircle2, ChevronDown, Cloud, CloudOff, FastForward, ListOrdered,
+  Loader2, Minus, Plus, RotateCcw, Type, Trophy, Volume2, VolumeX, X,
 } from 'lucide-react'
 
 interface Props {
   book: { id: string; title: string; author: string; charCount: number }
+  chapters: Chapter[]
   initialText: string
   offset: number
   position: number
@@ -47,16 +59,37 @@ const CHUNK = 60000
 const ROTATE_AFTER_MS = 30 * 60 * 1000
 
 type FontChoice = 'book' | 'mono'
-interface Prefs { font: FontChoice; size: number }
+interface Prefs { font: FontChoice; size: number; ignoreCase: boolean; readAloud: boolean; rate: number; voiceURI: string }
+// Text loaded before the caret when jumping to a chapter
+const LOOK_BEHIND = 2000
 const SIZES = ['text-base', 'text-lg', 'text-xl', 'text-2xl']
 const PREFS_KEY = 'bt_typing_prefs'
 
-function newEngine(text: string, offset: number, total: number, startPos: number) {
-  return new TypingEngine({ text, offset, total, startPos })
+function newEngine(text: string, offset: number, total: number, startPos: number, ignoreCase = false) {
+  return new TypingEngine({ text, offset, total, startPos, ignoreCase })
+}
+
+function readPrefs(): Prefs {
+  const fallback: Prefs = { font: 'book', size: 1, ignoreCase: false, readAloud: false, rate: 1, voiceURI: '' }
+  if (typeof window === 'undefined') return fallback
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null')
+    if (!saved) return fallback
+    return {
+      font: saved.font === 'mono' ? 'mono' : 'book',
+      size: typeof saved.size === 'number' ? Math.min(Math.max(saved.size, 0), SIZES.length - 1) : 1,
+      ignoreCase: saved.ignoreCase === true,
+      readAloud: false, // needs a click each visit (browsers block speech before one)
+      rate: typeof saved.rate === 'number' ? Math.min(Math.max(saved.rate, 0.6), 2) : 1,
+      voiceURI: typeof saved.voiceURI === 'string' ? saved.voiceURI.slice(0, 300) : '',
+    }
+  } catch {
+    return fallback
+  }
 }
 
 export default function TypingClient({
-  book, initialText, offset, position, completedBefore, timesCompleted, isGuest,
+  book, chapters, initialText, offset, position, completedBefore, timesCompleted, isGuest,
 }: Props) {
   const router = useRouter()
   const { toast } = useToast()
@@ -73,7 +106,9 @@ export default function TypingClient({
   const [confirmRestart, setConfirmRestart] = useState(false)
   const [restarting, setRestarting] = useState(false)
   const [justFinished, setJustFinished] = useState(false)
-  const [prefs, setPrefs] = useState<Prefs>({ font: 'book', size: 1 })
+  const [prefs, setPrefs] = useState<Prefs>({ font: 'book', size: 1, ignoreCase: false, readAloud: false, rate: 1, voiceURI: '' })
+  const [jumping, setJumping] = useState(false)
+  const [frontMatterDismissed, setFrontMatterDismissed] = useState(false)
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -87,13 +122,25 @@ export default function TypingClient({
 
   // ---- preferences ---------------------------------------------------------
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null')
-      if (saved && (saved.font === 'book' || saved.font === 'mono') && typeof saved.size === 'number') {
-        setPrefs({ font: saved.font, size: Math.min(Math.max(saved.size, 0), SIZES.length - 1) })
-      }
-    } catch {}
+    setPrefs(readPrefs())
   }, [])
+  // Case sensitivity lives in the engine; re-checks what's already typed
+  useEffect(() => {
+    if (engineRef.current.ignoreCase !== prefs.ignoreCase) {
+      engineRef.current.ignoreCase = prefs.ignoreCase
+      rerender()
+    }
+  }, [prefs.ignoreCase, rerender])
+  // Read aloud: each word is spoken as you finish typing it
+  const sliceText = useCallback((from: number, to: number) => engineRef.current.slice(from, to), [])
+  const voice = useReadAloud({
+    enabled: prefs.readAloud,
+    rate: prefs.rate,
+    voiceURI: prefs.voiceURI,
+    position: engine.verified,
+    slice: sliceText,
+  })
+
   const updatePrefs = (p: Partial<Prefs>) =>
     setPrefs((prev) => {
       const next = { ...prev, ...p }
@@ -113,6 +160,7 @@ export default function TypingClient({
       correctKeystrokes: e.correctKeystrokes,
       errors: e.errors,
       activeMs: Math.round(e.activeMs),
+      skippedChars: e.stats().skippedChars,
     }
   }, [book.id])
 
@@ -174,7 +222,7 @@ export default function TypingClient({
       const e = engineRef.current
       if (e.keystrokes > 0 && e.idleFor(now) > ROTATE_AFTER_MS && e.cursor === e.verified && !isGuest) {
         void flush()
-        engineRef.current = newEngine(e.slice(e.offset, e.loadedEnd), e.offset, e.total, e.verified)
+        engineRef.current = newEngine(e.slice(e.offset, e.loadedEnd), e.offset, e.total, e.verified, e.ignoreCase)
         sessionIdRef.current = crypto.randomUUID()
         resetSession()
       }
@@ -198,6 +246,18 @@ export default function TypingClient({
     },
     [afterInput, rerender, rotateIfStale]
   )
+
+  const skipWord = useCallback(() => {
+    const now = performance.now()
+    rotateIfStale(now)
+    const e = engineRef.current
+    const r = e.skipWord(now)
+    if (r === 'ok') afterInput()
+    else if (r === 'blocked') {
+      toast({ title: 'Fix the earlier mistake first', description: 'Tab skips the word you are on, not past a mistake.' })
+      rerender()
+    } else if (r === 'need-text') void maybeLoadMore()
+  }, [afterInput, rerender, rotateIfStale, toast, maybeLoadMore])
 
   // Native beforeinput gives us inputType (React's synthetic event doesn't).
   useEffect(() => {
@@ -255,7 +315,10 @@ export default function TypingClient({
     }
     const onInput = () => resetField()
     const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Tab') ev.preventDefault()
+      if (ev.key === 'Tab') {
+        ev.preventDefault()
+        if (!ev.shiftKey && !engineRef.current.finished && !conflict) skipWord()
+      }
     }
 
     ta.addEventListener('beforeinput', onBeforeInput)
@@ -268,7 +331,7 @@ export default function TypingClient({
       ta.removeEventListener('input', onInput)
       ta.removeEventListener('keydown', onKeyDown)
     }
-  }, [typeChars, afterInput, toast, conflict, showText])
+  }, [typeChars, afterInput, skipWord, toast, conflict, showText])
 
   // Typing anywhere on the page focuses the input
   useEffect(() => {
@@ -304,7 +367,7 @@ export default function TypingClient({
         router.refresh()
       } else {
         const { data } = await supabase.rpc('get_book_chunk', { p_book_id: book.id, p_from: 0, p_length: CHUNK })
-        engineRef.current = newEngine(typeof data === 'string' ? data : '', 0, book.charCount, 0)
+        engineRef.current = newEngine(typeof data === 'string' ? data : '', 0, book.charCount, 0, prefs.ignoreCase)
         sessionIdRef.current = crypto.randomUUID()
         setJustFinished(false)
         rerender()
@@ -314,6 +377,37 @@ export default function TypingClient({
     } finally {
       setRestarting(false)
       setConfirmRestart(false)
+    }
+  }
+
+  // ---- chapters ------------------------------------------------------------
+  const storyStart = useMemo(() => firstChapter(chapters, book.charCount), [chapters, book.charCount])
+
+  /** Move to a book position (a chapter start) without typing anything */
+  const jumpTo = async (pos: number) => {
+    if (jumping) return
+    setJumping(true)
+    try {
+      if (!isGuest) {
+        await flush()
+        const { error } = await supabase.rpc('set_book_position', { p_book_id: book.id, p_position: pos })
+        if (error) throw error
+        router.refresh()
+        // The page re-renders with a fresh engine at the new position
+        return
+      }
+      const from = Math.max(0, pos - LOOK_BEHIND)
+      const { data, error } = await supabase.rpc('get_book_chunk', { p_book_id: book.id, p_from: from, p_length: pos - from + CHUNK })
+      if (error || typeof data !== 'string') throw error ?? new Error('no text')
+      engineRef.current = newEngine(data, from, book.charCount, pos, prefs.ignoreCase)
+      sessionIdRef.current = crypto.randomUUID()
+      setJustFinished(false)
+      rerender()
+      setJumping(false)
+      focusInput()
+    } catch {
+      toast({ title: 'Could not jump there', description: 'Please try again.', variant: 'destructive' })
+      setJumping(false)
     }
   }
 
@@ -361,8 +455,9 @@ export default function TypingClient({
     for (let p = windowStart; p < Math.min(cursor, windowEnd); p++) {
       const ch = e.charAt(p) ?? ''
       if (e.isWrong(p)) {
-        // show what they typed where it helps (letters), keep spacing intact
-        push(ch === ' ' || ch === '\n' ? ch : ch, 'wrong')
+        push(ch, 'wrong')
+      } else if (e.isSkipped(p)) {
+        push(ch, 'skipped')
       } else {
         push(ch, 'done')
       }
@@ -411,8 +506,15 @@ export default function TypingClient({
 
   const fontClass = prefs.font === 'mono' ? 'font-mono' : 'font-book'
 
+  const chapterIdx = chapterIndexAt(chapters, engine.verified)
+  const chapter = chapterIdx >= 0 ? chapters[chapterIdx] : null
+  const chapterEnd = chapterIdx + 1 < chapters.length ? chapters[chapterIdx + 1].p : book.charCount
+  const chapterWordsLeft = chapter ? Math.max(0, Math.round((chapterEnd - engine.verified) / 5)) : 0
+  const showFrontMatter =
+    !!storyStart && !frontMatterDismissed && engine.verified < storyStart.p && showText && !conflict
+
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-b from-stone-50 to-stone-100">
+    <div className="min-h-[calc(100vh-4rem)]">
       <div className="container mx-auto max-w-6xl px-4 py-6">
         {/* Title row */}
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -420,13 +522,64 @@ export default function TypingClient({
             <Link href="/library" className="mb-1 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
               <ArrowLeft className="mr-1 h-4 w-4" /> Library
             </Link>
-            <h1 className="truncate text-2xl font-bold text-gray-900">{book.title}</h1>
+            <h1 className="truncate font-book font-semibold text-3xl tracking-tight text-foreground">{book.title}</h1>
             <p className="text-sm text-muted-foreground">
               by {book.author}
-              {timesCompleted > 0 && <span className="ml-2 text-green-700">· finished {timesCompleted}×</span>}
+              {timesCompleted > 0 && <span className="ml-2 text-primary">· finished {timesCompleted}×</span>}
             </p>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
+            {chapters.length > 0 && (
+              <ChapterMenu chapters={chapters} current={chapterIdx} total={book.charCount} disabled={jumping} onPick={jumpTo} />
+            )}
+            {voice.supported && (
+              <div className={cn('flex items-center rounded-md', prefs.readAloud && 'bg-secondary')}>
+                <Button
+                  variant="ghost" size="sm"
+                  title={prefs.readAloud ? 'Each word is read out as you type it. Click to turn off.' : 'Hear each word read out as you type it'}
+                  aria-pressed={prefs.readAloud}
+                  onClick={() => updatePrefs({ readAloud: !prefs.readAloud })}
+                >
+                  {prefs.readAloud ? <Volume2 className={cn('h-4 w-4', voice.speaking && 'text-primary')} /> : <VolumeX className="h-4 w-4" />}
+                  Read aloud
+                </Button>
+                {prefs.readAloud && voice.voices.length > 0 && (
+                  <select
+                    aria-label="Voice"
+                    title="Pick a voice"
+                    value={voice.voice?.voiceURI ?? ''}
+                    onChange={(e) => {
+                      updatePrefs({ voiceURI: e.target.value })
+                      voice.preview(e.target.value)
+                    }}
+                    className="mr-1 h-7 max-w-[10rem] cursor-pointer truncate rounded-md border-0 bg-background px-2 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  >
+                    <VoiceOptions voices={voice.voices} />
+                  </select>
+                )}
+                {prefs.readAloud && (
+                  <button
+                    type="button"
+                    className="mr-1 rounded px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground hover:bg-background hover:text-foreground"
+                    title="Voice speed"
+                    onClick={() => {
+                      const steps = [0.8, 1, 1.2, 1.5, 1.8]
+                      updatePrefs({ rate: steps[(steps.indexOf(prefs.rate) + 1) % steps.length] ?? 1 })
+                    }}
+                  >
+                    {prefs.rate}×
+                  </button>
+                )}
+              </div>
+            )}
+            <Button
+              variant={prefs.ignoreCase ? 'secondary' : 'ghost'} size="sm"
+              title={prefs.ignoreCase ? 'Capital letters are optional (click to require them)' : 'Make capital letters optional'}
+              aria-pressed={prefs.ignoreCase}
+              onClick={() => updatePrefs({ ignoreCase: !prefs.ignoreCase })}
+            >
+              <CaseSensitive className="h-4 w-4" /> {prefs.ignoreCase ? 'Caps optional' : 'Caps on'}
+            </Button>
             <Button
               variant="ghost" size="sm" title="Switch font"
               onClick={() => updatePrefs({ font: prefs.font === 'book' ? 'mono' : 'book' })}
@@ -444,7 +597,7 @@ export default function TypingClient({
         </div>
 
         {isGuest && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/60 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
             <span>You&apos;re typing as a guest, so your progress and stats won&apos;t be saved.</span>
             <Button asChild size="sm">
               <Link href={`/login?mode=signup&next=${encodeURIComponent(`/type/${book.id}`)}`}>Sign up free to save</Link>
@@ -453,9 +606,28 @@ export default function TypingClient({
         )}
 
         {conflict && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             <span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4" /> This book was typed in another tab or device. Reload to continue from the latest position.</span>
             <Button size="sm" variant="outline" onClick={() => window.location.reload()}>Reload</Button>
+          </div>
+        )}
+
+        {showFrontMatter && storyStart && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 px-4 py-3 text-sm">
+            <span className="flex items-center gap-2 text-foreground">
+              <FastForward className="h-4 w-4 shrink-0 text-primary" />
+              <span>
+                The story starts at <strong>{storyStart.t}</strong>. Skip the {formatNumber(Math.round((storyStart.p - engine.verified) / 5))} words of title page, contents and preface?
+              </span>
+            </span>
+            <span className="flex items-center gap-2">
+              <Button size="sm" onClick={() => void jumpTo(storyStart.p)} disabled={jumping}>
+                {jumping && <Loader2 className="h-4 w-4 animate-spin" />} Start at {storyStart.t.split(' · ')[0].slice(0, 28)}
+              </Button>
+              <Button size="icon" variant="ghost" className="h-8 w-8" title="Keep the front matter" onClick={() => setFrontMatterDismissed(true)}>
+                <X className="h-4 w-4" />
+              </Button>
+            </span>
           </div>
         )}
 
@@ -473,12 +645,17 @@ export default function TypingClient({
         <div className="mb-4">
           <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
             <span>
-              {pct.toFixed(pct < 10 ? 2 : 1)}% · {formatNumber(remainingWords)} words left
-              {etaMs !== null && remainingWords > 0 && <> · ~{formatDuration(etaMs)} at this pace</>}
+              {chapter && (
+                <span className="mr-1 font-medium text-foreground">
+                  {chapter.t.length > 40 ? `${chapter.t.slice(0, 40)}…` : chapter.t} · {formatNumber(chapterWordsLeft)} words to the next chapter ·
+                </span>
+              )}
+              {pct.toFixed(pct < 10 ? 2 : 1)}% of the book
+              {etaMs !== null && remainingWords > 0 && <> · ~{formatDuration(etaMs)} left at this pace</>}
             </span>
             <SaveIndicator status={isGuest ? 'idle' : syncStatus} guest={isGuest} />
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-stone-200">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.min(pct, 100)}%` }} />
           </div>
         </div>
@@ -513,10 +690,10 @@ export default function TypingClient({
               ref={boxRef}
               onMouseDown={keepFocus}
               className={cn(
-                'typing-box relative h-[55vh] min-h-[320px] cursor-text select-none overflow-y-auto whitespace-pre-wrap break-words rounded-xl border bg-white px-6 py-5 leading-[1.9] shadow-sm sm:px-10',
+                'typing-box relative h-[55vh] min-h-[320px] cursor-text select-none overflow-y-auto whitespace-pre-wrap break-words rounded-2xl border bg-card px-6 py-6 leading-[1.95] shadow-sm sm:px-12',
                 fontClass,
                 SIZES[prefs.size],
-                focused ? 'border-primary/40 ring-2 ring-primary/15' : 'border-stone-200'
+                focused ? 'border-primary/40 ring-2 ring-primary/15' : 'border-border'
               )}
             >
               {windowStart > 0 && <span className="todo">… </span>}
@@ -531,18 +708,23 @@ export default function TypingClient({
                 type="button"
                 onMouseDown={keepFocus}
                 onClick={focusInput}
-                className="absolute inset-0 flex items-center justify-center rounded-xl bg-white/60 backdrop-blur-[2px] text-base font-medium text-gray-700"
+                className="absolute inset-0 flex items-center justify-center rounded-2xl bg-background/70 text-base font-medium text-foreground/80 backdrop-blur-[2px]"
               >
                 {engine.keystrokes === 0 && engine.verified === 0 ? 'Click here and start typing' : 'Paused. Click or press any key to continue'}
               </button>
             )}
-            {engine.blocked && (
-              <p className="mt-2 text-center text-sm text-red-600">Fix the mistake (Backspace) to keep going.</p>
+            {focused && engine.cursor - engine.verified >= 3 && (
+              <MistakeBanner
+                expected={engine.slice(engine.verified, engine.verified + 1)}
+                typed={engine.typedAt(engine.verified) ?? ''}
+                back={engine.cursor - engine.verified}
+                blocked={engine.blocked}
+              />
             )}
             <p className="mt-3 text-center text-xs text-muted-foreground">
-              Press <kbd className="kbd">Enter</kbd> or <kbd className="kbd">Space</kbd> at <span className="font-mono">↵</span> ·{' '}
-              <kbd className="kbd">Backspace</kbd> fixes mistakes · <kbd className="kbd">Ctrl/⌥ + Backspace</kbd> deletes a word ·
-              accents and curly quotes match their plain keys
+              <kbd className="kbd">Tab</kbd> skips a word · <kbd className="kbd">Enter</kbd> or <kbd className="kbd">Space</kbd> at{' '}
+              <span className="font-mono">↵</span> · <kbd className="kbd">Backspace</kbd> fixes mistakes ·{' '}
+              <kbd className="kbd">Ctrl/⌥ + Backspace</kbd> deletes a word · accents and curly quotes match their plain keys
             </p>
           </div>
         )}
@@ -568,11 +750,46 @@ export default function TypingClient({
   )
 }
 
+function ChapterMenu({
+  chapters, current, total, disabled, onPick,
+}: {
+  chapters: Chapter[]; current: number; total: number; disabled: boolean; onPick: (pos: number) => void
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm" disabled={disabled}>
+          <ListOrdered className="h-4 w-4" /> Chapters <ChevronDown className="h-3 w-3 opacity-60" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-h-[60vh] w-80 overflow-y-auto">
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+          Jump to a chapter. Your stats only count what you type.
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {chapters.map((c, i) => {
+          const end = i + 1 < chapters.length ? chapters[i + 1].p : total
+          const words = Math.round((end - c.p) / 5)
+          return (
+            <DropdownMenuItem key={c.p} onSelect={() => onPick(c.p)} className="flex items-start gap-2">
+              <Check className={cn('mt-0.5 h-4 w-4 shrink-0 text-primary', i === current ? 'opacity-100' : 'opacity-0')} />
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 text-sm">{c.t}</span>
+                <span className="text-xs text-muted-foreground">{formatNumber(words)} words · ~{formatDuration((words / 40) * 60000)}</span>
+              </span>
+            </DropdownMenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 function Stat({ label, value, hint, accent }: { label: string; value: React.ReactNode; hint: string; accent?: boolean }) {
   return (
-    <div className="rounded-lg border bg-white px-3 py-2 text-center shadow-sm" title={hint}>
-      <div className={cn('text-xl font-bold tabular-nums sm:text-2xl', accent ? 'text-primary' : 'text-gray-900')}>{value}</div>
-      <div className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</div>
+    <div className="rounded-xl border bg-card px-3 py-2.5 text-center shadow-sm" title={hint}>
+      <div className={cn('text-xl font-semibold tabular-nums sm:text-2xl', accent ? 'text-primary' : 'text-foreground')}>{value}</div>
+      <div className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
     </div>
   )
 }
@@ -585,13 +802,13 @@ function SaveIndicator({ status, guest }: { status: SyncStatus; guest: boolean }
     case 'pending':
       return <span className="flex items-center gap-1"><Cloud className="h-3 w-3" /> Unsaved changes</span>
     case 'saved':
-      return <span className="flex items-center gap-1 text-green-700"><Cloud className="h-3 w-3" /> Saved</span>
+      return <span className="flex items-center gap-1 text-primary"><Cloud className="h-3 w-3" /> Saved</span>
     case 'offline':
-      return <span className="flex items-center gap-1 text-amber-700"><CloudOff className="h-3 w-3" /> Offline, will retry</span>
+      return <span className="flex items-center gap-1 text-amber-700 dark:text-amber-400"><CloudOff className="h-3 w-3" /> Offline, will retry</span>
     case 'error':
-      return <span className="flex items-center gap-1 text-red-600"><CloudOff className="h-3 w-3" /> Couldn&apos;t save</span>
+      return <span className="flex items-center gap-1 text-destructive"><CloudOff className="h-3 w-3" /> Couldn&apos;t save</span>
     case 'conflict':
-      return <span className="text-red-600">Out of date</span>
+      return <span className="text-destructive">Out of date</span>
     default:
       return <span className="flex items-center gap-1"><Cloud className="h-3 w-3" /> Progress saves automatically</span>
   }
@@ -604,14 +821,14 @@ function CompletionCard({
   isGuest: boolean; onAgain: () => void
 }) {
   return (
-    <Card className="border-green-200 bg-gradient-to-br from-green-50 to-emerald-50">
+    <Card className="border-primary/30 bg-primary/5">
       <CardContent className="py-10 text-center">
-        <CheckCircle2 className="mx-auto mb-4 h-14 w-14 text-green-600" />
-        <h2 className="mb-2 text-2xl font-bold text-green-900">
+        <CheckCircle2 className="mx-auto mb-4 h-14 w-14 text-primary" />
+        <h2 className="mb-2 text-2xl font-bold text-foreground">
           {fresh ? `You finished ${title}!` : `You've finished ${title}`}
         </h2>
         {fresh && (
-          <p className="mb-6 text-green-800">
+          <p className="mb-6 text-foreground/80">
             This session: <strong>{wpm ? Math.round(wpm) : '–'} WPM</strong> ·{' '}
             <strong>{accuracy ? accuracy.toFixed(1) : '–'}%</strong> accuracy · {formatNumber(words)} words in {formatDuration(activeMs)}
           </p>
@@ -625,5 +842,45 @@ function CompletionCard({
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+/** Voice list: English voices first, the rest grouped under "Other languages". */
+function VoiceOptions({ voices }: { voices: SpeechSynthesisVoice[] }) {
+  const english = voices.filter((v) => /^en([-_]|$)/i.test(v.lang))
+  const other = voices.filter((v) => !/^en([-_]|$)/i.test(v.lang))
+  const label = (v: SpeechSynthesisVoice) => `${v.name.replace(/\s*\(.*\)\s*$/, '')} (${v.lang})`
+  return (
+    <>
+      <optgroup label="English">
+        {english.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{label(v)}</option>)}
+      </optgroup>
+      {other.length > 0 && (
+        <optgroup label="Other languages">
+          {other.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{label(v)}</option>)}
+        </optgroup>
+      )}
+    </>
+  )
+}
+
+/** Shown when you've typed past a mistake: what went wrong and how to fix it. */
+function MistakeBanner({ expected, typed, back, blocked }: { expected: string; typed: string; back: number; blocked: boolean }) {
+  const show = (ch: string) => (ch === '\n' ? 'Enter' : ch === ' ' ? 'Space' : ch)
+  return (
+    <div
+      role="status"
+      className="pointer-events-none absolute inset-x-0 top-3 z-10 flex justify-center px-4"
+    >
+      <p
+        className={cn(
+          'animate-fade-in rounded-md border bg-card px-3 py-1.5 text-center text-sm shadow-sm',
+          blocked ? 'border-destructive text-destructive' : 'border-destructive/40 text-foreground'
+        )}
+      >
+        The book has <kbd className="kbd mx-0.5 text-foreground">{show(expected)}</kbd> but you typed{' '}
+        <kbd className="kbd mx-0.5 text-foreground">{show(typed)}</kbd>. Press Backspace {back}× to fix it.
+      </p>
+    </div>
   )
 }

@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useAuth } from '@/contexts/AuthContext'
 import { UserAvatar } from '@/components/UserAvatar'
+import { ThemeToggle } from '@/components/ThemeToggle'
 import { cn } from '@/lib/utils'
 import { BookOpen, Library, Users, Trophy, User, Settings, LogOut, Menu, X } from 'lucide-react'
 
@@ -34,11 +35,13 @@ export default function Header() {
   const loginHref = `/login?next=${encodeURIComponent(pathname || '/library')}`
 
   return (
-    <header className="fixed top-0 z-50 w-full border-b bg-white/85 backdrop-blur supports-[backdrop-filter]:bg-white/70">
+    <header className="fixed top-0 z-50 w-full border-b border-border/70 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
       <div className="container mx-auto flex h-16 items-center justify-between px-4">
-        <Link href={user ? '/library' : '/'} className="flex items-center gap-2 rounded-sm" aria-label="BookType home">
-          <BookOpen className="h-7 w-7 text-primary" aria-hidden="true" />
-          <span className="text-xl font-bold tracking-tight text-gray-900">BookType</span>
+        <Link href={user ? '/library' : '/'} className="group flex items-center gap-2.5 rounded-md" aria-label="BookType home">
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+            <BookOpen className="h-[18px] w-[18px]" aria-hidden="true" />
+          </span>
+          <span className="font-book text-xl font-semibold tracking-tight text-foreground">BookType</span>
         </Link>
 
         <nav className="flex items-center gap-1 sm:gap-2" aria-label="Main navigation">
@@ -48,8 +51,8 @@ export default function Header() {
                 key={href}
                 href={href}
                 className={cn(
-                  'flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:text-foreground hover:bg-accent',
-                  pathname?.startsWith(href) ? 'text-foreground' : 'text-muted-foreground'
+                  'flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors hover:text-foreground',
+                  pathname?.startsWith(href) ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:bg-secondary/60'
                 )}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
@@ -57,6 +60,8 @@ export default function Header() {
               </Link>
             ))}
           </div>
+
+          <ThemeToggle />
 
           {user ? (
             <DropdownMenu>
@@ -114,7 +119,7 @@ export default function Header() {
       </div>
 
       {menuOpen && (
-        <div className="md:hidden border-t bg-white">
+        <div className="md:hidden border-t bg-card">
           <div className="container mx-auto flex flex-col px-4 py-2">
             {NAV.map(({ href, label, icon: Icon }) => (
               <Link key={href} href={href} className="flex items-center gap-3 rounded-md px-2 py-3 text-sm font-medium hover:bg-accent">

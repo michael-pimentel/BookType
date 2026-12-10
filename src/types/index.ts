@@ -18,6 +18,10 @@ export interface BookSummary {
   gutenberg_id: number | null
   created_by: string | null
   created_at: string
+  genres?: string[]
+  downloads?: number
+  chapter_count?: number
+  cover_url?: string | null
 }
 
 export interface ProgressRow {

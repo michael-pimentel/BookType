@@ -78,9 +78,9 @@ export default function FriendsClient({ userId, username, entries }: { userId: s
   const remove = (e: FriendEntry) => act(e.id, () => supabase.from('friends').delete().eq('id', e.id))
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-b from-stone-50 to-stone-100">
+    <div className="min-h-[calc(100vh-4rem)]">
       <div className="container mx-auto max-w-3xl space-y-6 px-4 py-8">
-        <h1 className="text-3xl font-bold tracking-tight text-gray-900">Friends</h1>
+        <h1 className="font-book font-semibold text-3xl tracking-tight text-foreground sm:text-4xl">Friends</h1>
 
         <Card>
           <CardHeader className="pb-3">
@@ -184,7 +184,7 @@ function PersonRow({ p, children }: { p: SearchHit; children: React.ReactNode })
     <div className="flex items-center gap-3 py-3">
       <UserAvatar name={name} url={p.avatar_url} />
       <Link href={`/profile/${p.username}`} className="min-w-0 flex-1 hover:underline">
-        <p className="truncate font-medium text-gray-900">{name}</p>
+        <p className="truncate font-medium text-foreground">{name}</p>
         <p className="truncate text-xs text-muted-foreground">@{p.username}</p>
       </Link>
       <div className="flex shrink-0 items-center gap-1">{children}</div>

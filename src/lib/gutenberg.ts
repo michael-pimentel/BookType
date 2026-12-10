@@ -1,5 +1,7 @@
 import 'server-only'
 import { normalizeBookText, stripGutenbergBoilerplate } from '@/lib/text'
+import { genresFromSubjects } from '@/lib/genres'
+import { cleanSummary, gutenbergCoverUrl } from '@/lib/covers'
 
 export interface GutenbergResult {
   gutenbergId: number
@@ -15,6 +17,9 @@ interface GutendexBook {
   formats: Record<string, string>
   download_count: number
   copyright: boolean | null
+  subjects?: string[]
+  bookshelves?: string[]
+  summaries?: string[]
 }
 
 const GUTENDEX = 'https://gutendex.com/books'
@@ -66,7 +71,15 @@ async function fetchText(url: string): Promise<string | null> {
 /** Download, clean and normalise a Gutenberg book. */
 export async function downloadGutenbergBook(
   id: number
-): Promise<{ title: string; author: string; content: string } | null> {
+): Promise<{
+  title: string
+  author: string
+  content: string
+  genres: string[]
+  downloads: number
+  description: string | null
+  coverSource: string
+} | null> {
   let meta: GutendexBook | null = null
   try {
     const res = await fetch(`${GUTENDEX}/${id}`, { signal: AbortSignal.timeout(10_000), cache: 'no-store' })
@@ -99,5 +112,13 @@ export async function downloadGutenbergBook(
 
   const content = normalizeBookText(stripGutenbergBoilerplate(raw))
   if (content.length < 200) return null
-  return { title, author, content: content.slice(0, 6_000_000) }
+  return {
+    title,
+    author,
+    content: content.slice(0, 6_000_000),
+    genres: genresFromSubjects(meta?.subjects ?? [], meta?.bookshelves ?? []),
+    downloads: meta?.download_count ?? 0,
+    description: cleanSummary(meta?.summaries),
+    coverSource: gutenbergCoverUrl(id, meta?.formats),
+  }
 }

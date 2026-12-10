@@ -3,29 +3,61 @@ import { unstable_cache } from 'next/cache'
 import { createAnonSupabase, getServerUser } from '@/lib/supabase-server'
 import type { BookSummary, ProgressRow } from '@/types'
 import { BOOK_COLUMNS, PAGE_SIZE } from '@/lib/books'
-import LibraryClient, { type ContinueItem } from './LibraryClient'
+import LibraryClient, { type ContinueItem, type Shelf } from './LibraryClient'
 
 export const metadata: Metadata = { title: 'Library' }
 
+const SHELF_SIZE = 18
+const GENRE_SHELVES: { genre: string; title: string; subtitle: string }[] = [
+  { genre: 'mystery', title: 'Mysteries & detectives', subtitle: 'Holmes, Poirot’s ancestors and other puzzles' },
+  { genre: 'adventure', title: 'Adventure', subtitle: 'Shipwrecks, treasure and far-off places' },
+  { genre: 'horror', title: 'Gothic & horror', subtitle: 'Ghosts, vampires and things in the dark' },
+  { genre: 'scifi', title: 'Science fiction', subtitle: 'Where the genre began' },
+  { genre: 'romance', title: 'Romance', subtitle: 'Courtships, scandals and happy endings' },
+  { genre: 'children', title: 'Children’s classics', subtitle: 'Short, fun and easy to type' },
+]
 
-// Public catalogue: same for everyone, cached briefly.
-const getFirstPage = unstable_cache(
+// Public catalogue: the same for everyone, cached briefly.
+const getCatalogue = unstable_cache(
   async () => {
     const db = createAnonSupabase()
-    const { data, count } = await db
-      .from('books')
-      .select(BOOK_COLUMNS, { count: 'exact' })
-      .eq('is_public', true)
-      .order('title')
-      .range(0, PAGE_SIZE - 1)
-    return { books: (data ?? []) as BookSummary[], count: count ?? 0 }
+    const books = () => db.from('books').select(BOOK_COLUMNS).eq('is_public', true)
+    const [first, popular, quick, ...genres] = await Promise.all([
+      db
+        .from('books')
+        .select(BOOK_COLUMNS, { count: 'exact' })
+        .eq('is_public', true)
+        .order('downloads', { ascending: false })
+        .order('title')
+        .range(0, PAGE_SIZE - 1),
+      books().order('downloads', { ascending: false }).limit(SHELF_SIZE),
+      books().lt('char_count', 100_000).order('downloads', { ascending: false }).limit(SHELF_SIZE),
+      ...GENRE_SHELVES.map((g) => books().contains('genres', [g.genre]).order('downloads', { ascending: false }).limit(SHELF_SIZE)),
+    ])
+    const shelves: Shelf[] = [
+      { id: 'popular', title: 'Most loved classics', subtitle: 'The books readers download most', books: (popular.data ?? []) as BookSummary[], sort: 'popular' as const },
+      { id: 'quick', title: 'Quick reads', subtitle: 'Under 20,000 words: finish one in a few sittings', books: (quick.data ?? []) as BookSummary[], length: 'short' as const },
+      ...GENRE_SHELVES.map((g, i) => ({
+        id: g.genre,
+        title: g.title,
+        subtitle: g.subtitle,
+        books: (genres[i].data ?? []) as BookSummary[],
+        genre: g.genre,
+      })),
+    ].filter((s) => s.books.length >= 4)
+    return {
+      books: (first.data ?? []) as BookSummary[],
+      count: first.count ?? 0,
+      shelves,
+      error: first.error?.message ?? null,
+    }
   },
-  ['library-first-page'],
+  ['library-catalogue-v3'],
   { revalidate: 120, tags: ['books'] }
 )
 
 export default async function LibraryPage() {
-  const [{ supabase, user }, catalogue] = await Promise.all([getServerUser(), getFirstPage()])
+  const [{ supabase, user }, catalogue] = await Promise.all([getServerUser(), getCatalogue()])
 
   let progress: (ProgressRow & { book: BookSummary | null })[] = []
   let myBooks: BookSummary[] = []
@@ -57,6 +89,7 @@ export default async function LibraryPage() {
       signedIn={!!user}
       initialBooks={catalogue.books}
       totalCount={catalogue.count}
+      shelves={catalogue.shelves}
       continueItems={continueItems}
       myBooks={myBooks}
     />

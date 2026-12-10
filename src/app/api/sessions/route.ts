@@ -14,6 +14,7 @@ interface Body {
   correctKeystrokes: number
   errors: number
   activeMs: number
+  skippedChars?: number
 }
 
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
@@ -29,7 +30,8 @@ export async function POST(request: NextRequest) {
   if (
     !body || typeof body.sessionId !== 'string' || !UUID_RE.test(body.sessionId) ||
     typeof body.bookId !== 'string' || !UUID_RE.test(body.bookId) ||
-    ![body.startPosition, body.endPosition, body.keystrokes, body.correctKeystrokes, body.errors, body.activeMs].every(isInt)
+    ![body.startPosition, body.endPosition, body.keystrokes, body.correctKeystrokes, body.errors, body.activeMs].every(isInt) ||
+    (body.skippedChars !== undefined && !isInt(body.skippedChars))
   ) {
     return fail('Invalid session payload')
   }
@@ -47,6 +49,7 @@ export async function POST(request: NextRequest) {
     p_correct_keystrokes: body.correctKeystrokes,
     p_errors: body.errors,
     p_active_ms: body.activeMs,
+    p_skipped_chars: body.skippedChars ?? 0,
   })
 
   if (error) {

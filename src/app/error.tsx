@@ -12,7 +12,7 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
   return (
     <div className="flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center px-4 text-center">
       <AlertTriangle className="mb-4 h-12 w-12 text-amber-500" />
-      <h1 className="text-2xl font-bold text-gray-900">Something went wrong</h1>
+      <h1 className="text-2xl font-bold text-foreground">Something went wrong</h1>
       <p className="mt-2 max-w-md text-muted-foreground">
         We couldn&apos;t load this page. Check your connection and try again.
       </p>

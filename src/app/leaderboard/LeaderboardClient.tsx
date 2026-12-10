@@ -64,10 +64,10 @@ export default function LeaderboardClient({
   const primaryUnit = metric === 'wpm' ? 'WPM' : metric === 'books' ? 'books' : 'words'
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-b from-stone-50 to-stone-100">
+    <div className="min-h-[calc(100vh-4rem)]">
       <div className="container mx-auto max-w-4xl px-4 py-8">
         <div className="mb-6">
-          <h1 className="flex items-center gap-2 text-3xl font-bold tracking-tight text-gray-900">
+          <h1 className="flex items-center gap-2 font-book font-semibold text-3xl tracking-tight text-foreground sm:text-4xl">
             <Trophy className="h-7 w-7 text-amber-500" /> Leaderboard
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{METRICS.find((m) => m.id === metric)!.help}</p>
@@ -103,7 +103,12 @@ export default function LeaderboardClient({
               </div>
             ) : (
               <ol className="divide-y">
-                {top.map((r) => (
+                {top.length >= 3 && (
+                  <li className="bg-paper px-4 pb-2 pt-8">
+                    <Podium rows={top.slice(0, 3)} primary={primary} unit={primaryUnit} currentUserId={currentUserId} />
+                  </li>
+                )}
+                {(top.length >= 3 ? top.slice(3) : top).map((r) => (
                   <Row key={r.user_id} row={r} primary={primary(r)} unit={primaryUnit} metric={metric} isMe={r.user_id === currentUserId} />
                 ))}
                 {meOutside && (
@@ -130,13 +135,13 @@ function Row({ row, primary, unit, metric, isMe }: { row: LeaderboardRow; primar
   const rank = num(row.rank)
   const name = row.display_name || row.username
   return (
-    <li className={cn('flex items-center gap-3 px-4 py-3 sm:gap-4', isMe && 'bg-green-50')}>
+    <li className={cn('flex items-center gap-3 px-4 py-3 sm:gap-4', isMe && 'bg-primary/10')}>
       <div className="w-8 text-center font-semibold tabular-nums text-muted-foreground">
-        {rank === 1 ? <Crown className="mx-auto h-5 w-5 text-amber-500" /> : rank <= 3 ? <Medal className={cn('mx-auto h-5 w-5', rank === 2 ? 'text-slate-400' : 'text-amber-700')} /> : rank}
+        {rank === 1 ? <Crown className="mx-auto h-5 w-5 text-amber-500" /> : rank <= 3 ? <Medal className={cn('mx-auto h-5 w-5', rank === 2 ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-400')} /> : rank}
       </div>
       <UserAvatar name={name} url={row.avatar_url} />
       <Link href={`/profile/${row.username}`} className="min-w-0 flex-1 hover:underline">
-        <p className="truncate font-medium text-gray-900">{name}{isMe && <span className="ml-1 text-xs text-green-700">(you)</span>}</p>
+        <p className="truncate font-medium text-foreground">{name}{isMe && <span className="ml-1 text-xs text-primary">(you)</span>}</p>
         <p className="truncate text-xs text-muted-foreground">
           @{row.username}
           {metric !== 'wpm' && num(row.wpm) > 0 && <> · {num(row.wpm).toFixed(0)} WPM</>}
@@ -145,16 +150,62 @@ function Row({ row, primary, unit, metric, isMe }: { row: LeaderboardRow; primar
         </p>
       </Link>
       <div className="text-right">
-        <p className="text-lg font-bold tabular-nums text-gray-900">{primary}</p>
+        <p className="text-lg font-bold tabular-nums text-foreground">{primary}</p>
         <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{unit}</p>
       </div>
     </li>
   )
 }
 
+/** Top three, 2nd · 1st · 3rd, with the winner raised. */
+function Podium({
+  rows,
+  primary,
+  unit,
+  currentUserId,
+}: {
+  rows: LeaderboardRow[]
+  primary: (r: LeaderboardRow) => string
+  unit: string
+  currentUserId: string | null
+}) {
+  const order = [rows[1], rows[0], rows[2]]
+  const heights = ['h-16', 'h-24', 'h-12']
+  const tints = ['bg-muted text-muted-foreground', 'bg-primary/15 text-primary', 'bg-muted text-muted-foreground']
+  return (
+    <div className="mx-auto grid max-w-lg grid-cols-3 items-end gap-3">
+      {order.map((r, i) => {
+        const name = r.display_name || r.username
+        const place = i === 1 ? 1 : i === 0 ? 2 : 3
+        return (
+          <Link key={r.user_id} href={`/profile/${r.username}`} className="group flex flex-col items-center text-center">
+            {place === 1 && <Crown className="mb-1 h-6 w-6 text-amber-500" />}
+            <UserAvatar
+              name={name}
+              url={r.avatar_url}
+              className={cn(
+                'ring-4 ring-background',
+                place === 1 ? 'h-16 w-16 text-lg' : 'h-12 w-12',
+                r.user_id === currentUserId && 'ring-primary/40'
+              )}
+            />
+            <p className="mt-2 w-full truncate text-sm font-medium text-foreground group-hover:underline">{name}</p>
+            <p className="text-base font-bold tabular-nums text-foreground">
+              {primary(r)} <span className="text-[11px] font-normal uppercase tracking-wide text-muted-foreground">{unit}</span>
+            </p>
+            <div className={cn('mt-2 flex w-full items-start justify-center rounded-t-xl pt-2 font-book font-semibold text-xl', heights[i], tints[i])}>
+              {place}
+            </div>
+          </Link>
+        )
+      })}
+    </div>
+  )
+}
+
 function Segmented<T extends string>({ options, value, onChange }: { options: { id: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="inline-flex rounded-lg border bg-white p-1" role="tablist">
+    <div className="inline-flex rounded-lg border bg-card p-1" role="tablist">
       {options.map((o) => (
         <button
           key={o.id}

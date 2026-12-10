@@ -20,11 +20,11 @@ export default async function LoginPage({ searchParams }: Props) {
   const initialMode: AuthMode = mode === 'signup' ? 'signup' : mode === 'forgot' ? 'forgot' : 'signin'
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-gradient-to-br from-green-50 via-background to-emerald-50 px-4 py-10">
+    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-gradient-to-br from-primary/10 via-background to-primary/5 px-4 py-10">
       <Card className="w-full max-w-md shadow-lg">
         <CardContent className="pt-6">
           {error && (
-            <div className="mb-4 rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+            <div className="mb-4 rounded-md bg-amber-50 dark:bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
               That link didn&apos;t finish signing you in. It may have expired, or been opened in a different
               browser from the one you signed up in. If you were confirming your email, it&apos;s probably confirmed
               already, so just sign in below.

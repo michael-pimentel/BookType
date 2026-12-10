@@ -47,13 +47,13 @@ export default async function InvitePage({ params }: Props) {
   }
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-gradient-to-br from-green-50 via-background to-emerald-50 px-4">
+    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center bg-gradient-to-br from-primary/10 via-background to-primary/5 px-4">
       <InviteCookie username={inviter.username} />
       <Card className="w-full max-w-md text-center shadow-lg">
         <CardContent className="space-y-5 p-8">
           <UserAvatar name={name} url={inviter.avatar_url} className="mx-auto h-20 w-20 text-xl" />
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">{name} invited you to BookType</h1>
+            <h1 className="text-2xl font-bold text-foreground">{name} invited you to BookType</h1>
             <p className="mt-2 text-muted-foreground">
               Type your way through classic books, watch your speed climb, and see how you stack up against {name}.
             </p>

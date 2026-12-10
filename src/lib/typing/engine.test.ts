@@ -104,3 +104,73 @@ describe('TypingEngine', () => {
     expect(e.stats().wpm).toBeNull()
   })
 })
+
+describe('skipping words', () => {
+  it('Tab skips the rest of the word and the following space', () => {
+    const e = make('THE QUICK fox')
+    typeAll(e, 'TH')
+    expect(e.skipWord(1000)).toBe('ok')
+    expect(e.cursor).toBe(4)
+    expect(e.isSkipped(2)).toBe(true)
+    expect(e.isSkipped(3)).toBe(true)
+    expect(e.skipWord(1100)).toBe('ok')
+    expect(e.cursor).toBe(10)
+    typeAll(e, 'fox', 1200)
+    const s = e.stats()
+    expect(e.finished).toBe(true)
+    expect(s.skippedChars).toBe(8)
+    expect(s.charsTyped).toBe(5) // "TH" + "fox"
+    expect(s.keystrokes).toBe(5)
+    expect(s.accuracy).toBe(100)
+  })
+
+  it('throws away mistakes in the current word before skipping', () => {
+    const e = make('hello world')
+    typeAll(e, 'hx')
+    expect(e.skipWord(500)).toBe('ok')
+    expect(e.verified).toBe(6)
+    expect(e.stats().uncorrected).toBe(0)
+  })
+
+  it('refuses to skip past a mistake in an earlier word', () => {
+    const e = make('one two three')
+    typeAll(e, 'onx t')
+    expect(e.skipWord(1000)).toBe('blocked')
+    expect(e.cursor).toBe(5)
+  })
+
+  it('Backspace can undo a skip', () => {
+    const e = make('abc def')
+    e.skipWord(0)
+    expect(e.cursor).toBe(4)
+    e.backspace(100)
+    expect(e.cursor).toBe(3)
+    expect(e.stats().skippedChars).toBe(3)
+  })
+
+  it('caps a single skip so it cannot jump a long run', () => {
+    const e = make('x'.repeat(100))
+    e.skipWord(0)
+    expect(e.cursor).toBe(40)
+  })
+})
+
+describe('ignore case', () => {
+  it('lets lowercase match capitals', () => {
+    const e = new TypingEngine({ text: 'LOUD Words', offset: 0, total: 10, startPos: 0, ignoreCase: true })
+    typeAll(e, 'loud words')
+    expect(e.finished).toBe(true)
+    expect(e.stats().errors).toBe(0)
+  })
+
+  it('re-checks typed text when toggled', () => {
+    const e = make('ABC')
+    typeAll(e, 'ab')
+    expect(e.verified).toBe(0)
+    e.ignoreCase = true
+    expect(e.verified).toBe(2)
+    expect(e.stats().uncorrected).toBe(0)
+    e.ignoreCase = false
+    expect(e.verified).toBe(0)
+  })
+})

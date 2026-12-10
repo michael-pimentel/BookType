@@ -10,6 +10,15 @@ const FOLD_MAP: Record<string, string> = {
   '\u2010': '-', '\u2011': '-', '\u2012': '-', '\u2013': '-', '\u2014': '-', '\u2015': '-', '\u2212': '-',
   '\u00A0': ' ', '\u2007': ' ', '\u202F': ' ',
   '\u00E6': 'a', '\u00C6': 'A', '\u0153': 'o', '\u0152': 'O', '\u00DF': 's', '\u00F8': 'o', '\u00D8': 'O',
+  '\u017F': 's', '\u00B9': '1', '\u00B2': '2', '\u00B3': '3', '\u00F0': 'd', '\u00D0': 'D',
+  '\uFF0C': ',', '\u3002': '.', '\uFF1A': ':', '\uFF1B': ';', '\uFF1F': '?', '\uFF01': '!', '\uFE54': ';',
+}
+
+/** Can this character be typed on a plain keyboard (after folding)? */
+export function isTypeable(ch: string): boolean {
+  if (ch === '\n') return true
+  const code = foldChar(ch).charCodeAt(0)
+  return code >= 32 && code <= 126
 }
 
 const foldCache = new Map<string, string>()
@@ -32,12 +41,16 @@ export function foldChar(ch: string): string {
  * Does the typed character count as the expected book character?
  * - exact match, or
  * - same character once accents / curly quotes / dashes are folded, or
- * - a space typed at a paragraph break (Enter also works).
+ * - a space typed at a paragraph break (Enter also works), or
+ * - any key for a character a normal keyboard can't type.
  */
 export function charsMatch(typed: string, expected: string): boolean {
   if (typed === expected) return true
   if (expected === '\n') return typed === ' '
-  return foldChar(typed) === foldChar(expected)
+  if (foldChar(typed) === foldChar(expected)) return true
+  // Characters no keyboard has (Greek letters, £, °, ½, þ...): any key will do,
+  // except a space or Enter, which would put you out of step with the words.
+  return !isTypeable(expected) && typed !== ' ' && typed !== '\n'
 }
 
 /**
