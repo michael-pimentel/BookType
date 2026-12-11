@@ -65,6 +65,12 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
   const [saved, setSaved] = useState<Saved>({ best: 0, races: 0, recent: [], speeds: [] })
   const [, setVersion] = useState(0)
 
+  // The input handlers read these (state in a closure can be a render behind)
+  const phaseRef = useRef<Phase>('ready')
+  phaseRef.current = phase
+  const countRef = useRef(COUNTDOWN)
+  countRef.current = count
+
   const engineRef = useRef(newEngine(passages[0].text))
   const startedAt = useRef(0)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -104,24 +110,31 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
   const again = useCallback(() => load(passage), [load, passage])
 
   const start = useCallback(() => {
-    if (phase !== 'ready') return
+    if (phaseRef.current !== 'ready') return
+    phaseRef.current = 'countdown'
     setPhase('countdown')
     setCount(COUNTDOWN)
     inputRef.current?.focus()
-  }, [phase])
+  }, [])
+
+  const go = useCallback(() => {
+    if (phaseRef.current === 'racing') return
+    phaseRef.current = 'racing'
+    startedAt.current = performance.now()
+    setNow(startedAt.current)
+    setPhase('racing')
+  }, [])
 
   // 3, 2, 1, go
   useEffect(() => {
     if (phase !== 'countdown') return
     if (count === 0) {
-      startedAt.current = performance.now()
-      setNow(startedAt.current)
-      setPhase('racing')
+      go()
       return
     }
     const t = setTimeout(() => setCount((c) => c - 1), 700)
     return () => clearTimeout(t)
-  }, [phase, count])
+  }, [phase, count, go])
 
   // Clock for the pacers
   useEffect(() => {
@@ -171,37 +184,72 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
       ta.setSelectionRange(4, 4)
     }
     reset()
-    const onBeforeInput = (ev: InputEvent) => {
-      ev.preventDefault()
-      if (phase === 'ready' && ev.inputType === 'insertText') {
+    const typeText = (text: string) => {
+      const phaseNow = phaseRef.current
+      if (phaseNow === 'ready') {
         start()
         return
       }
-      if (phase !== 'racing') return
+      // Jumping the gun on the last beat starts the race there and then
+      // (the clock starts at that key, so it's no head start)
+      if (phaseNow === 'countdown' && countRef.current <= 1) go()
+      else if (phaseNow !== 'racing') return
       const e = engineRef.current
       const t = performance.now()
-      if (ev.inputType === 'insertText' && ev.data) for (const ch of ev.data) if (e.insert(ch, t) !== 'ok') break
-      if (ev.inputType === 'deleteContentBackward') e.backspace(t)
-      if (ev.inputType === 'deleteWordBackward') e.deleteWord(t)
+      for (const ch of text) if (e.insert(ch, t) !== 'ok') break
       setVersion((v) => v + 1)
       if (e.finished) finish()
     }
+    const onBeforeInput = (ev: InputEvent) => {
+      // Accented letters from dead keys arrive on compositionend instead
+      if (ev.inputType === 'insertCompositionText') return
+      ev.preventDefault()
+      const e = engineRef.current
+      const t = performance.now()
+      switch (ev.inputType) {
+        case 'insertText':
+        case 'insertReplacementText':
+          if (ev.data) typeText(ev.data)
+          return
+        case 'insertLineBreak':
+        case 'insertParagraph':
+          if (phaseRef.current === 'racing') typeText(' ')
+          return
+        case 'deleteContentBackward':
+          if (phaseRef.current === 'racing' && e.backspace(t)) setVersion((v) => v + 1)
+          return
+        case 'deleteWordBackward':
+        case 'deleteSoftLineBackward':
+        case 'deleteHardLineBackward':
+          if (phaseRef.current === 'racing' && e.deleteWord(t)) setVersion((v) => v + 1)
+          return
+      }
+    }
+    const onCompositionEnd = (ev: CompositionEvent) => {
+      if (ev.data) typeText(ev.data)
+      reset()
+    }
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === 'Tab') ev.preventDefault()
-      if (ev.key === 'Enter' && phase === 'ready') {
+      if (ev.key === 'Enter' && phaseRef.current === 'ready') {
         ev.preventDefault()
         start()
       }
     }
+    const onInput = (ev: Event) => {
+      if (!(ev as InputEvent).isComposing) reset()
+    }
     ta.addEventListener('beforeinput', onBeforeInput)
-    ta.addEventListener('input', reset)
+    ta.addEventListener('compositionend', onCompositionEnd)
+    ta.addEventListener('input', onInput)
     ta.addEventListener('keydown', onKeyDown)
     return () => {
       ta.removeEventListener('beforeinput', onBeforeInput)
-      ta.removeEventListener('input', reset)
+      ta.removeEventListener('compositionend', onCompositionEnd)
+      ta.removeEventListener('input', onInput)
       ta.removeEventListener('keydown', onKeyDown)
     }
-  }, [phase, start, finish])
+  }, [start, finish, go])
 
   // Results screen shortcuts; typing anywhere focuses the input otherwise
   useEffect(() => {
@@ -219,7 +267,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
       }
       const tag = (document.activeElement as HTMLElement | null)?.tagName
       if (document.activeElement === inputRef.current || tag === 'INPUT' || tag === 'SELECT') return
-      if ((tag === 'BUTTON' || tag === 'A') && (ev.key === ' ' || ev.key === 'Enter')) return
+      if ((tag === 'BUTTON' || tag === 'A') && (ev.key === ' ' || ev.key === 'Enter') && document.activeElement?.matches(':focus-visible')) return
       if (ev.key.length === 1 && !ev.metaKey && !ev.ctrlKey && !ev.altKey) inputRef.current?.focus()
     }
     window.addEventListener('keydown', onKey)

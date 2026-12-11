@@ -164,7 +164,7 @@ describe('ignore case', () => {
   })
 
   it('re-checks typed text when toggled', () => {
-    const e = make('ABC')
+    const e = make('Abc')
     typeAll(e, 'ab')
     expect(e.verified).toBe(0)
     e.ignoreCase = true
@@ -172,5 +172,66 @@ describe('ignore case', () => {
     expect(e.stats().uncorrected).toBe(0)
     e.ignoreCase = false
     expect(e.verified).toBe(0)
+  })
+})
+
+describe('typing what a person would type', () => {
+  it('accepts lowercase for words printed in capitals (small caps)', () => {
+    const e = make('MARLEY was dead. I said OK.')
+    typeAll(e, 'marley was dead. I said ok.')
+    expect(e.stats().errors).toBe(0)
+    // One-letter words and ordinary capitalised words still need the capital
+    for (const [text, typed] of [['I am', 'i am'], ['Mr. Hyde', 'mr. Hyde'], ['said Hyde', 'said hyde']]) {
+      const x = make(text)
+      typeAll(x, typed)
+      expect(x.stats().errors, text).toBe(1)
+    }
+    const f = make("MARLEY'S GHOST")
+    typeAll(f, "marley's ghost")
+    expect(f.stats().errors).toBe(0)
+    expect(f.finished).toBe(true)
+  })
+
+  it('accepts two letters for a ligature, or one', () => {
+    for (const typed of ['Caesar in the encyclopaedia, Strasse', 'Casar in the encyclopadia, Strase']) {
+      const e = make('Cæsar in the encyclopædia, Straße')
+      typeAll(e, typed)
+      expect(e.stats().errors).toBe(0)
+      expect(e.finished).toBe(true)
+    }
+    // A real "e" after æ is still just the next character
+    const g = make('æon æe')
+    typeAll(g, 'aon aee')
+    expect(g.stats().errors).toBe(0)
+    expect(g.finished).toBe(true)
+  })
+
+  it('steps over _italic_ underscores', () => {
+    const e = make('read _The Holy War_--a bargain')
+    typeAll(e, 'read The Holy War--a bargain')
+    expect(e.stats().errors).toBe(0)
+    expect(e.finished).toBe(true)
+    expect(e.stats().skippedChars).toBe(2)
+    // Typing them is fine too
+    const f = make('_Hi_ there')
+    typeAll(f, '_Hi_ there')
+    expect(f.stats().errors).toBe(0)
+  })
+
+  it('takes Enter where the book has a space', () => {
+    const e = make('one two')
+    typeAll(e, 'one\ntwo')
+    expect(e.stats().errors).toBe(0)
+  })
+
+  it('types every race passage with a plain keyboard and no mistakes', async () => {
+    const { default: passages } = await import('@/data/passages.json')
+    const { foldChar } = await import('@/lib/text')
+    for (const p of passages) {
+      const e = make(p.text)
+      typeAll(e, [...p.text].map((ch) => foldChar(ch)).join(''))
+      expect(e.stats().errors, p.title).toBe(0)
+      expect(e.finished).toBe(true)
+    }
   })
 })

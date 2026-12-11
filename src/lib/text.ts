@@ -41,12 +41,14 @@ export function foldChar(ch: string): string {
  * Does the typed character count as the expected book character?
  * - exact match, or
  * - same character once accents / curly quotes / dashes are folded, or
- * - a space typed at a paragraph break (Enter also works), or
+ * - a space typed at a paragraph break (Enter also works), and Enter
+ *   typed for a space, or
  * - any key for a character a normal keyboard can't type.
  */
 export function charsMatch(typed: string, expected: string): boolean {
   if (typed === expected) return true
   if (expected === '\n') return typed === ' '
+  if (expected === ' ' && typed === '\n') return true // Enter where a line happens to wrap
   if (foldChar(typed) === foldChar(expected)) return true
   // Characters no keyboard has (Greek letters, £, °, ½, þ...): any key will do,
   // except a space or Enter, which would put you out of step with the words.
@@ -83,12 +85,12 @@ export function normalizeBookText(raw: string): string {
     .replace(/\uFB02/g, 'fl')
     .replace(/\uFB00/g, 'ff')
 
-  // _italic_ -> italic (Gutenberg plain-text convention)
-  s = s.replace(/_([^_\n]+)_/g, '$1')
-
   const paragraphs = s
     .split(/\n[ ]*\n+/)
     .map((p) => p.replace(/\s+/g, ' ').trim())
+    // _italic_ -> italic (Gutenberg plain-text convention); after re-flowing,
+    // so markers around words on different lines are caught too
+    .map((p) => p.replace(/_([^_]+)_/g, '$1'))
     .filter((p) => p.length > 0)
 
   return paragraphs.join('\n')

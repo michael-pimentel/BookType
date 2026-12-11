@@ -16,7 +16,12 @@
 //     Skipped characters advance your position but count as neither typed
 //     characters nor keystrokes, so they never inflate WPM or accuracy.
 //   * With ignoreCase on, a lowercase letter matches an uppercase one, for
-//     books with whole passages in CAPITALS.
+//     books with whole passages in CAPITALS. Even with it off, words printed
+//     in capitals (Gutenberg's stand-in for small caps: "MARLEY was dead")
+//     can be typed in lowercase.
+//   * Ligatures can be typed as two letters: "ae" for æ, "oe" for œ, "ss" for ß.
+//   * Gutenberg's _italic_ underscores don't have to be typed: typing the
+//     next character steps over them (they count as skipped, like Tab).
 //
 // Stats (standard definitions)
 //   * keystrokes          every character key (Backspace is not a keystroke)
@@ -30,6 +35,12 @@
 // ============================================================================
 
 import { charsMatch } from '@/lib/text'
+
+/** Ligature -> the letter that may follow its first letter when typed as two */
+const LIGATURE_SECOND: Record<string, string> = { 'æ': 'e', 'Æ': 'e', 'œ': 'e', 'Œ': 'e', 'ß': 's' }
+/** Book characters you never have to type */
+const OPTIONAL = new Set(['_'])
+const LETTER = /\p{L}/u
 
 /** Longest run a single Tab will skip, so it can't jump over a whole paragraph */
 export const MAX_SKIP = 40
@@ -81,6 +92,8 @@ export class TypingEngine {
   private _ignoreCase: boolean
   private firstError = -1 // index into buffer, -1 = none
   private wrongCount = 0
+  /** Second letter of a ligature just typed as its first letter ("e" after "a" for æ) */
+  private ligatureTail: string | null = null
 
   keystrokes = 0
   correctKeystrokes = 0
@@ -121,9 +134,26 @@ export class TypingEngine {
     }
   }
 
-  private matches(typed: string, expected: string): boolean {
+  private matches(typed: string, expected: string, pos: number): boolean {
     if (charsMatch(typed, expected)) return true
-    return this._ignoreCase && charsMatch(typed.toLowerCase(), expected.toLowerCase())
+    const lower = expected.toLowerCase()
+    if (lower === expected || !charsMatch(typed.toLowerCase(), lower)) return false
+    return this._ignoreCase || this.inCapitalsWord(pos)
+  }
+
+  /** Is `pos` inside a word of two or more letters printed all in capitals? */
+  private inCapitalsWord(pos: number): boolean {
+    let letters = 0
+    for (const step of [-1, 1]) {
+      for (let p = step < 0 ? pos : pos + 1; ; p += step) {
+        const ch = this.charAt(p)
+        if (ch === "'" || ch === '’') continue // MARLEY'S is one word
+        if (ch === undefined || !LETTER.test(ch)) break
+        if (ch !== ch.toUpperCase()) return false
+        letters++
+      }
+    }
+    return letters >= 2
   }
 
   // ---- text -------------------------------------------------------------
@@ -175,7 +205,7 @@ export class TypingEngine {
     if (i < 0 || i >= this.buffer.length) return false
     if (this.skipFlags[i]) return false
     const expected = this.charAt(pos)
-    return expected === undefined || !this.matches(this.buffer[i], expected)
+    return expected === undefined || !this.matches(this.buffer[i], expected, pos)
   }
 
   /** True if the character at `pos` was skipped with Tab this session */
@@ -206,8 +236,29 @@ export class TypingEngine {
   insert(ch: string, now: number): InsertResult {
     if (this.cursor >= this.total) return 'end'
     if (this.blocked) return 'blocked'
-    const expected = this.charAt(this.cursor)
+    let expected = this.charAt(this.cursor)
     if (expected === undefined) return 'need-text'
+
+    // "ae" for æ: the second letter is absorbed (unless it's simply the next character)
+    const tail = this.ligatureTail
+    this.ligatureTail = null
+    if (tail && ch.toLowerCase() === tail && !this.matches(ch, expected, this.cursor)) {
+      this.tick(now)
+      this.keystrokes++
+      this.correctKeystrokes++
+      return 'ok'
+    }
+
+    // Step over _italic_ markers the user didn't type (only while on track)
+    while (OPTIONAL.has(expected) && ch !== expected && this.firstError === -1) {
+      this.buffer.push(expected)
+      this.skipFlags.push(true)
+      this.skippedCount++
+      expected = this.charAt(this.cursor)
+      if (expected === undefined || this.cursor >= this.total) {
+        return this.cursor >= this.total ? 'end' : 'need-text'
+      }
+    }
 
     this.tick(now)
     const idx = this.buffer.length
@@ -215,7 +266,8 @@ export class TypingEngine {
     this.skipFlags.push(false)
     this.keystrokes++
 
-    if (this.matches(ch, expected)) {
+    if (this.matches(ch, expected, this.cursor - 1)) {
+      if (expected in LIGATURE_SECOND && ch !== expected) this.ligatureTail = LIGATURE_SECOND[expected]
       this.correctKeystrokes++
       this.correctTimes.push(this.activeMs)
       if (this.correctTimes.length > 400) this.correctTimes.splice(0, 200)
@@ -229,6 +281,7 @@ export class TypingEngine {
 
   backspace(now: number): boolean {
     if (this.buffer.length === 0) return false
+    this.ligatureTail = null
     this.tick(now)
     const idx = this.buffer.length - 1
     if (this.isWrong(this.startPos + idx)) this.wrongCount--

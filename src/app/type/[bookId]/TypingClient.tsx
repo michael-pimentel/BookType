@@ -362,7 +362,11 @@ export default function TypingClient({
       if (ev.data) typeChars(ev.data)
       resetField()
     }
-    const onInput = () => resetField()
+    // Don't clear the field mid-composition (dead keys for accents and, on
+    // US-International layouts, quotes): that cancels the character
+    const onInput = (ev: Event) => {
+      if (!(ev as InputEvent).isComposing) resetField()
+    }
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === 'Tab') {
         ev.preventDefault()
@@ -390,7 +394,7 @@ export default function TypingClient({
       const tag = active?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || active?.closest('[role="menu"],[role="dialog"]')) return
       // Space/Enter on a focused button or link should press it
-      if ((tag === 'BUTTON' || tag === 'A') && (ev.key === ' ' || ev.key === 'Enter')) return
+      if ((tag === 'BUTTON' || tag === 'A') && (ev.key === ' ' || ev.key === 'Enter') && document.activeElement?.matches(':focus-visible')) return
       if (ev.key.length === 1 && !ev.metaKey && !ev.ctrlKey && !ev.altKey) textareaRef.current?.focus()
     }
     window.addEventListener('keydown', onKey)
