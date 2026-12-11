@@ -136,8 +136,8 @@ export default async function HomePage() {
             Share your invite link: anyone who signs up through it becomes your friend automatically.
           </Feature>
           <Feature icon={Keyboard} title="Built for typists">
-            Skip a word with Tab, make capitals optional, start at Chapter 1 instead of the preface, and have the book
-            read aloud as you type.
+            Skip a word with Tab, make capitals optional, start at Chapter 1 instead of the preface, and jump
+            between chapters.
           </Feature>
         </div>
       </section>

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getServerUser } from '@/lib/supabase-server'
 import type { ActivityDay, FriendRow, Profile, UserBook, UserStats } from '@/types'
+import { totalsFrom } from '@/lib/progressionServer'
 import ProfileClient from './ProfileClient'
 
 interface Props {
@@ -27,21 +28,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!loaded) return { title: 'Profile not found' }
   const name = loaded.profile.display_name || loaded.profile.username
   return { title: `${name} (@${loaded.profile.username})`, description: `${name}'s typing stats on BookType.` }
-}
-
-/** Consecutive days (ending today or yesterday) with typing */
-function streak(days: string[]): number {
-  if (days.length === 0) return 0
-  const set = new Set(days)
-  const d = new Date()
-  const iso = (x: Date) => x.toISOString().slice(0, 10)
-  if (!set.has(iso(d))) d.setUTCDate(d.getUTCDate() - 1)
-  let n = 0
-  while (set.has(iso(d))) {
-    n++
-    d.setUTCDate(d.getUTCDate() - 1)
-  }
-  return n
 }
 
 export default async function ProfilePage({ params }: Props) {
@@ -71,6 +57,8 @@ export default async function ProfilePage({ params }: Props) {
       : Promise.resolve({ data: null }),
   ])
 
+  const reader = totalsFrom(allTime.data, ((activeDays.data ?? []) as { day: string }[]).map((d) => d.day))
+
   return (
     <ProfileClient
       profile={profile}
@@ -78,7 +66,8 @@ export default async function ProfilePage({ params }: Props) {
       weekStats={(week.data ?? null) as UserStats | null}
       books={(books.data ?? []) as UserBook[]}
       activity={(activity.data ?? []) as ActivityDay[]}
-      streak={streak(((activeDays.data ?? []) as { day: string }[]).map((d) => d.day))}
+      streak={reader.streak}
+      totals={reader.totals}
       friendsCount={friendsCount.count ?? 0}
       friendship={(friendship.data ?? null) as FriendRow | null}
       viewerId={user?.id ?? null}

@@ -6,6 +6,7 @@ import { UUID_RE } from '@/lib/api'
 import { firstChapter, type Chapter } from '@/lib/chapters'
 import { cookies } from 'next/headers'
 import { GUEST_COOKIE, parseGuestPositions } from '@/lib/guestProgress'
+import { loadReaderSnapshot } from '@/lib/progressionServer'
 
 interface Props {
   params: Promise<{ bookId: string }>
@@ -41,14 +42,17 @@ export default async function TypingPage({ params }: Props) {
   if (!loaded) notFound()
   const { book, user, supabase } = loaded
 
-  const { data: progress } = user
-    ? await supabase
-        .from('progress')
-        .select('position, completed, times_completed')
-        .eq('user_id', user.id)
-        .eq('book_id', bookId)
-        .maybeSingle()
-    : { data: null }
+  const [{ data: progress }, reader] = await Promise.all([
+    user
+      ? supabase
+          .from('progress')
+          .select('position, completed, times_completed')
+          .eq('user_id', user.id)
+          .eq('book_id', bookId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    user ? loadReaderSnapshot(supabase, user.id) : Promise.resolve(null),
+  ])
 
   const chapters = Array.isArray(book.chapters) ? (book.chapters as Chapter[]) : []
   // First visit: pick up where they got to as a guest, else skip the title
@@ -85,6 +89,7 @@ export default async function TypingPage({ params }: Props) {
       timesCompleted={progress?.times_completed ?? 0}
       isGuest={!user}
       pendingStart={pendingStart}
+      reader={reader}
     />
   )
 }

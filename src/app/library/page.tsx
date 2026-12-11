@@ -5,6 +5,8 @@ import { GUEST_COOKIE, parseGuestPositions } from '@/lib/guestProgress'
 import { createAnonSupabase, getServerUser } from '@/lib/supabase-server'
 import type { BookSummary, ProgressRow } from '@/types'
 import { BOOK_COLUMNS, PAGE_SIZE } from '@/lib/books'
+import { loadReaderSnapshot } from '@/lib/progressionServer'
+import type { ReaderSnapshot } from '@/lib/progression'
 import LibraryClient, { type ContinueItem, type Shelf } from './LibraryClient'
 
 export const metadata: Metadata = { title: 'Library' }
@@ -63,6 +65,7 @@ export default async function LibraryPage() {
 
   let progress: (ProgressRow & { book: BookSummary | null })[] = []
   let myBooks: BookSummary[] = []
+  let reader: ReaderSnapshot | null = null
   // Books started as a guest on this device (newest last)
   const guest = parseGuestPositions((await cookies()).get(GUEST_COOKIE)?.value)
   const guestIds = Object.keys(guest).filter((id) => guest[id] > 0)
@@ -75,10 +78,12 @@ export default async function LibraryPage() {
         .eq('user_id', user.id)
         .order('updated_at', { ascending: false })
         .limit(200)
-    const [p, mine] = await Promise.all([
+    const [p, mine, snapshot] = await Promise.all([
       loadProgress(),
       supabase.from('books').select(BOOK_COLUMNS).eq('created_by', user.id).eq('is_public', false).order('created_at', { ascending: false }),
+      loadReaderSnapshot(supabase, user.id),
     ])
+    reader = snapshot
     progress = (p.data ?? []) as unknown as typeof progress
     myBooks = (mine.data ?? []) as BookSummary[]
 
@@ -125,6 +130,7 @@ export default async function LibraryPage() {
       shelves={catalogue.shelves}
       continueItems={continueItems}
       myBooks={myBooks}
+      reader={reader}
     />
   )
 }

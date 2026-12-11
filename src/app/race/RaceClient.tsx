@@ -5,13 +5,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, BookOpen, Flag, RotateCcw } from 'lucide-react'
+import { ArrowRight, Award, BookOpen, Flag, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { TypingEngine } from '@/lib/typing/engine'
+import { RaceEngine } from '@/lib/typing/raceEngine'
 import { cn } from '@/lib/utils'
+import { newlyEarned, raceBadges, type Badge } from '@/lib/progression'
+import { EMPTY_RACE, raceTotals, readRaceSaved, writeRaceSaved, type RaceSaved } from '@/lib/raceStore'
 import { fitToPace, pacerProgress, paceFrom, pickPassage, placeOf, raceWpm, type Passage } from '@/lib/race'
 
-const STORE_KEY = 'bt_race'
 const COUNTDOWN = 3
 // Faster than any human sustains: don't keep it as a personal best
 const MAX_BELIEVABLE_WPM = 250
@@ -21,24 +22,6 @@ const PACERS = [
   { name: 'Clerk', wpm: 60 },
   { name: 'Stenographer', wpm: 90 },
 ]
-
-interface Saved {
-  best: number
-  races: number
-  recent: string[] // passage ids, newest last
-  speeds: number[] // recent race speeds, newest last: sets how long races are
-}
-
-function readSaved(): Saved {
-  try {
-    const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null')
-    if (s && typeof s.best === 'number' && typeof s.races === 'number' && Array.isArray(s.recent)) {
-      const speeds = Array.isArray(s.speeds) ? s.speeds.filter((n: unknown) => typeof n === 'number' && n > 0) : []
-      return { best: s.best, races: s.races, recent: s.recent, speeds }
-    }
-  } catch {}
-  return { best: 0, races: 0, recent: [], speeds: [] }
-}
 
 /** The passage cut to about 25 seconds at `pace` wpm. */
 function sized(p: Passage, pace: number): Passage {
@@ -54,6 +37,7 @@ interface Result {
   place: number
   newBest: boolean
   previousBest: number
+  badges: Badge[]
 }
 
 export default function RaceClient({ passages }: { passages: Passage[] }) {
@@ -62,7 +46,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
   const [count, setCount] = useState(COUNTDOWN)
   const [now, setNow] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
-  const [saved, setSaved] = useState<Saved>({ best: 0, races: 0, recent: [], speeds: [] })
+  const [saved, setSaved] = useState<RaceSaved>(EMPTY_RACE)
   const [, setVersion] = useState(0)
 
   // The input handlers read these (state in a closure can be a render behind)
@@ -78,7 +62,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
 
   // Random first passage after mount (keeps server and client render equal)
   useEffect(() => {
-    const s = readSaved()
+    const s = readRaceSaved()
     setSaved(s)
     const pace = paceFrom(s.speeds)
     const p = sized(pickPassage(passages, s.recent, Math.random, pace), pace)
@@ -91,7 +75,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
   const load = useCallback(
     (picked: Passage) => {
       // Always size from the full passage (the one in state may already be cut)
-      const p = sized(passages.find((x) => x.id === picked.id) ?? picked, paceFrom(readSaved().speeds))
+      const p = sized(passages.find((x) => x.id === picked.id) ?? picked, paceFrom(readRaceSaved().speeds))
       setPassage(p)
       engineRef.current = newEngine(p.text)
       setResult(null)
@@ -104,7 +88,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
     [passages]
   )
   const next = useCallback(
-    () => load(pickPassage(passages, [...saved.recent, passage.id], Math.random, paceFrom(readSaved().speeds))),
+    () => load(pickPassage(passages, [...saved.recent, passage.id], Math.random, paceFrom(readRaceSaved().speeds))),
     [load, passages, saved.recent, passage.id]
   )
   const again = useCallback(() => load(passage), [load, passage])
@@ -151,25 +135,27 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
   const finish = useCallback(() => {
     const e = engineRef.current
     const ms = performance.now() - startedAt.current
-    const wpm = raceWpm(passage.text.length, ms)
-    const st = e.stats()
-    const s = readSaved()
+    // Only correct characters count, so mistakes left in cost you speed
+    const wpm = raceWpm(e.correctChars, ms)
+    const s = readRaceSaved()
     const believable = wpm <= MAX_BELIEVABLE_WPM
-    const r: Result = {
-      wpm,
-      accuracy: st.accuracy ?? 100,
-      seconds: ms / 1000,
-      place: placeOf(wpm, PACERS.map((p) => p.wpm)),
-      newBest: believable && wpm > s.best,
-      previousBest: s.best,
-    }
-    const nextSaved: Saved = {
+    const nextSaved: RaceSaved = {
       best: believable ? Math.max(s.best, Math.round(wpm)) : s.best,
       races: s.races + 1,
       recent: [...s.recent.filter((id) => id !== passage.id), passage.id].slice(-12),
       speeds: believable ? [...s.speeds, Math.round(wpm)].slice(-10) : s.speeds,
+      perfect: s.perfect + (believable && e.errors === 0 ? 1 : 0),
     }
-    localStorage.setItem(STORE_KEY, JSON.stringify(nextSaved))
+    const r: Result = {
+      wpm,
+      accuracy: e.accuracy,
+      seconds: ms / 1000,
+      place: placeOf(wpm, PACERS.map((p) => p.wpm)),
+      newBest: believable && wpm > s.best,
+      previousBest: s.best,
+      badges: newlyEarned(raceBadges(raceTotals(s)), raceBadges(raceTotals(nextSaved))),
+    }
+    writeRaceSaved(nextSaved)
     setSaved(nextSaved)
     setResult(r)
     setPhase('done')
@@ -195,8 +181,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
       if (phaseNow === 'countdown' && countRef.current <= 1) go()
       else if (phaseNow !== 'racing') return
       const e = engineRef.current
-      const t = performance.now()
-      for (const ch of text) if (e.insert(ch, t) !== 'ok') break
+      for (const ch of text) if (e.insert(ch) === 'end') break
       setVersion((v) => v + 1)
       if (e.finished) finish()
     }
@@ -205,7 +190,6 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
       if (ev.inputType === 'insertCompositionText') return
       ev.preventDefault()
       const e = engineRef.current
-      const t = performance.now()
       switch (ev.inputType) {
         case 'insertText':
         case 'insertReplacementText':
@@ -216,12 +200,12 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
           if (phaseRef.current === 'racing') typeText(' ')
           return
         case 'deleteContentBackward':
-          if (phaseRef.current === 'racing' && e.backspace(t)) setVersion((v) => v + 1)
+          if (phaseRef.current === 'racing' && e.backspace()) setVersion((v) => v + 1)
           return
         case 'deleteWordBackward':
         case 'deleteSoftLineBackward':
         case 'deleteHardLineBackward':
-          if (phaseRef.current === 'racing' && e.deleteWord(t)) setVersion((v) => v + 1)
+          if (phaseRef.current === 'racing' && e.deleteWord()) setVersion((v) => v + 1)
           return
       }
     }
@@ -276,13 +260,13 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
 
   const elapsed = phase === 'racing' ? now - startedAt.current : result ? result.seconds * 1000 : 0
   const len = passage.text.length
-  const liveWpm = phase === 'racing' && elapsed > 1500 ? raceWpm(engine.verified, elapsed) : null
+  const liveWpm = phase === 'racing' && elapsed > 1500 ? raceWpm(engine.correctChars, elapsed) : null
   const words = useMemo(() => passage.text.split(' ').length, [passage])
 
   // The ghost is the best from before this race
   const ghost = phase === 'done' && result ? result.previousBest : saved.best
   const lanes = [
-    { name: 'You', you: true, progress: engine.verified / len, wpm: phase === 'done' && result ? result.wpm : liveWpm },
+    { name: 'You', you: true, progress: engine.cursor / len, wpm: phase === 'done' && result ? result.wpm : liveWpm },
     ...(ghost > 0 ? [{ name: 'Your best', you: false, progress: pacerProgress(ghost, elapsed, len), wpm: ghost }] : []),
     ...PACERS.map((p) => ({ name: p.name, you: false, progress: pacerProgress(p.wpm, elapsed, len), wpm: p.wpm })),
   ]
@@ -371,6 +355,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
               </span>
             </span>
             <span className="flex items-center gap-3">
+              <span className="hidden text-xs sm:inline">Mistakes turn red: keep going, or Backspace to fix them</span>
               <span className="text-xs"><kbd className="kbd">Esc</kbd> restart</span>
               <Button variant="ghost" size="sm" onClick={next}>
                 Different passage <ArrowRight className="h-4 w-4" />
@@ -388,10 +373,10 @@ function raceSeconds(chars: number, wpm: number) {
 }
 
 function newEngine(text: string) {
-  return new TypingEngine({ text, offset: 0, total: text.length, startPos: 0 })
+  return new RaceEngine(text)
 }
 
-function Passage({ engine }: { engine: TypingEngine }) {
+function Passage({ engine }: { engine: RaceEngine }) {
   const out: React.ReactNode[] = []
   const cursor = engine.cursor
   let run = ''
@@ -410,8 +395,8 @@ function Passage({ engine }: { engine: TypingEngine }) {
   }
   flush()
   if (cursor < engine.total) {
-    out.push(<span key="caret" className={cn('caret', engine.blocked && 'caret-blocked')}>{engine.charAt(cursor)}</span>)
-    out.push(<span key="rest" className="todo">{engine.slice(cursor + 1, engine.total)}</span>)
+    out.push(<span key="caret" className={cn('caret', engine.extra > 0 && 'caret-miss')}>{engine.charAt(cursor)}</span>)
+    out.push(<span key="rest" className="todo">{engine.text.slice(cursor + 1)}</span>)
   }
   return <p>{out}</p>
 }
@@ -436,6 +421,15 @@ function Results({
         {result.accuracy.toFixed(1)}% accuracy · {words} words in {result.seconds.toFixed(1)}s
         {result.previousBest > 0 && !result.newBest && <> · best {result.previousBest} wpm</>}
       </p>
+      {result.badges.length > 0 && (
+        <div className="mx-auto mt-5 flex max-w-md flex-wrap justify-center gap-2">
+          {result.badges.map((b) => (
+            <span key={b.id} className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-sm font-medium text-primary" title={b.goal}>
+              <Award className="h-4 w-4" /> New badge: {b.name}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         <Button onClick={onNext}>
           Next passage <ArrowRight className="h-4 w-4" />

@@ -1,12 +1,15 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { UserAvatar } from '@/components/UserAvatar'
 import { InviteLink } from '@/components/InviteLink'
+import { BadgeGrid, LevelProgress } from '@/components/Progression'
+import { raceBadges, readerBadges, xpFrom, type Badge, type ReaderTotals } from '@/lib/progression'
+import { raceTotals, readRaceSaved } from '@/lib/raceStore'
 import { supabase } from '@/lib/supabase'
 import { formatDuration, formatNumber } from '@/lib/text'
 import { useToast } from '@/hooks/use-toast'
@@ -20,13 +23,21 @@ interface Props {
   books: UserBook[]
   activity: ActivityDay[]
   streak: number
+  totals: ReaderTotals
   friendsCount: number
   friendship: FriendRow | null
   viewerId: string | null
 }
 
-export default function ProfileClient({ profile, stats, weekStats, books, activity, streak, friendsCount, friendship, viewerId }: Props) {
+export default function ProfileClient({ profile, stats, weekStats, books, activity, streak, totals, friendsCount, friendship, viewerId }: Props) {
   const isMe = viewerId === profile.id
+  // Races are kept in this browser, so only your own show up
+  const [races, setRaces] = useState<Badge[]>([])
+  useEffect(() => {
+    if (isMe) setRaces(raceBadges(raceTotals(readRaceSaved())))
+  }, [isMe])
+  const badges = [...readerBadges(totals), ...races]
+  const earned = badges.filter((b) => b.earned).length
   const name = profile.display_name || profile.username
   const s = stats
   const joined = new Date(profile.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
@@ -63,6 +74,13 @@ export default function ProfileClient({ profile, stats, weekStats, books, activi
           </CardContent>
         </Card>
 
+        {/* Level and badges */}
+        <Card className="mb-6">
+          <CardContent className="p-6">
+            <LevelProgress xp={xpFrom(totals)} />
+          </CardContent>
+        </Card>
+
         {/* Stats */}
         <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
           <StatCard icon={Gauge} label="Average speed" value={s && num(s.wpm) > 0 ? `${num(s.wpm).toFixed(1)}` : '–'} unit="WPM" sub={weekStats && num(weekStats.wpm) > 0 ? `${num(weekStats.wpm).toFixed(1)} this week` : undefined} />
@@ -79,6 +97,19 @@ export default function ProfileClient({ profile, stats, weekStats, books, activi
         <Card className="mb-6">
           <CardHeader className="pb-2"><CardTitle className="text-base">Last 30 days</CardTitle></CardHeader>
           <CardContent><ActivityChart days={activity} /></CardContent>
+        </Card>
+
+        <Card className="mb-6">
+          <CardHeader className="flex-row items-baseline justify-between pb-3">
+            <CardTitle className="text-base">Badges</CardTitle>
+            <span className="text-xs tabular-nums text-muted-foreground">{earned} of {badges.length} earned</span>
+          </CardHeader>
+          <CardContent>
+            <BadgeGrid badges={badges} />
+            {isMe && races.length > 0 && (
+              <p className="mt-3 text-xs text-muted-foreground">Race badges are kept in this browser.</p>
+            )}
+          </CardContent>
         </Card>
 
         {isMe && (

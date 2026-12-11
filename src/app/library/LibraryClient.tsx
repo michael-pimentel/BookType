@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { DailyGoal, LevelProgress } from '@/components/Progression'
+import { xpFrom, type ReaderSnapshot } from '@/lib/progression'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -38,6 +40,7 @@ interface Props {
   shelves: Shelf[]
   continueItems: ContinueItem[]
   myBooks: BookSummary[]
+  reader: ReaderSnapshot | null
 }
 
 const SORTS: { id: Sort; label: string }[] = [
@@ -48,7 +51,7 @@ const SORTS: { id: Sort; label: string }[] = [
   { id: 'new', label: 'Recently added' },
 ]
 
-export default function LibraryClient({ signedIn, initialBooks, totalCount, shelves, continueItems, myBooks }: Props) {
+export default function LibraryClient({ signedIn, initialBooks, totalCount, shelves, continueItems, myBooks, reader }: Props) {
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [genre, setGenre] = useState<string | null>(null)
@@ -169,6 +172,12 @@ export default function LibraryClient({ signedIn, initialBooks, totalCount, shel
               <p className="mt-1.5 text-muted-foreground">
                 {totalCount.toLocaleString()} public-domain books. Start any chapter, type at your own pace.
               </p>
+              {reader && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
+                  <LevelProgress xp={xpFrom(reader.totals)} compact />
+                  <DailyGoal words={reader.todayWords} streak={reader.streak} />
+                </div>
+              )}
             </div>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => void surprise()} disabled={surprising} className="bg-card">

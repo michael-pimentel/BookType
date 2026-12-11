@@ -29,15 +29,17 @@ import {
 import { TypingEngine } from '@/lib/typing/engine'
 import { chapterIndexAt, firstChapter, type Chapter } from '@/lib/chapters'
 import { useSessionSync, type SyncStatus } from '@/hooks/useSessionSync'
-import { useReadAloud } from '@/hooks/useReadAloud'
 import { supabase } from '@/lib/supabase'
 import { formatDuration, formatNumber } from '@/lib/text'
 import { useToast } from '@/hooks/use-toast'
 import { clearGuestPosition, saveGuestPosition } from '@/lib/guestProgress'
 import { cn } from '@/lib/utils'
+import { DailyGoal, LevelProgress } from '@/components/Progression'
+import { liveTotals, xpFrom, XP_PER_BOOK, type ReaderSnapshot } from '@/lib/progression'
+import { useProgressToasts } from '@/hooks/useProgressToasts'
 import {
   AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Cloud, CloudOff, FastForward, HardDrive, ListOrdered,
-  Loader2, Minus, Plus, RotateCcw, Settings2, Trophy, Volume2, VolumeX, X,
+  Loader2, Minus, Plus, RotateCcw, Settings2, Trophy, X,
 } from 'lucide-react'
 
 interface Props {
@@ -51,6 +53,8 @@ interface Props {
   isGuest: boolean
   /** Signed in, first visit: write the starting position once they type. */
   pendingStart: boolean
+  /** Level, badges and daily goal as of page load (signed in only) */
+  reader: ReaderSnapshot | null
 }
 
 // Rendering window: only a few thousand characters around the caret are in
@@ -65,7 +69,7 @@ const CHUNK = 60000
 const ROTATE_AFTER_MS = 30 * 60 * 1000
 
 type FontChoice = 'book' | 'mono'
-interface Prefs { font: FontChoice; size: number; ignoreCase: boolean; readAloud: boolean; rate: number; voiceURI: string }
+interface Prefs { font: FontChoice; size: number; ignoreCase: boolean }
 // Text loaded before the caret when jumping to a chapter
 const LOOK_BEHIND = 2000
 const SIZES = ['text-base', 'text-lg', 'text-xl', 'text-2xl']
@@ -76,7 +80,7 @@ function newEngine(text: string, offset: number, total: number, startPos: number
 }
 
 function readPrefs(): Prefs {
-  const fallback: Prefs = { font: 'book', size: 1, ignoreCase: false, readAloud: false, rate: 1, voiceURI: '' }
+  const fallback: Prefs = { font: 'book', size: 1, ignoreCase: false }
   if (typeof window === 'undefined') return fallback
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null')
@@ -85,9 +89,6 @@ function readPrefs(): Prefs {
       font: saved.font === 'mono' ? 'mono' : 'book',
       size: typeof saved.size === 'number' ? Math.min(Math.max(saved.size, 0), SIZES.length - 1) : 1,
       ignoreCase: saved.ignoreCase === true,
-      readAloud: false, // needs a click each visit (browsers block speech before one)
-      rate: typeof saved.rate === 'number' ? Math.min(Math.max(saved.rate, 0.6), 2) : 1,
-      voiceURI: typeof saved.voiceURI === 'string' ? saved.voiceURI.slice(0, 300) : '',
     }
   } catch {
     return fallback
@@ -95,12 +96,14 @@ function readPrefs(): Prefs {
 }
 
 export default function TypingClient({
-  book, chapters, initialText, offset, position, completedBefore, timesCompleted, isGuest, pendingStart,
+  book, chapters, initialText, offset, position, completedBefore, timesCompleted, isGuest, pendingStart, reader,
 }: Props) {
   const router = useRouter()
   const { toast } = useToast()
 
   const engineRef = useRef<TypingEngine>(newEngine(initialText, offset, book.charCount, position))
+  // Typing from earlier sittings on this page (the engine restarts after a long pause)
+  const banked = useRef({ chars: 0, activeMs: 0 })
   const sessionIdRef = useRef<string>(crypto.randomUUID())
   const [, setVersion] = useState(0)
   const rerender = useCallback(() => setVersion((v) => v + 1), [])
@@ -112,7 +115,7 @@ export default function TypingClient({
   const [confirmRestart, setConfirmRestart] = useState(false)
   const [restarting, setRestarting] = useState(false)
   const [justFinished, setJustFinished] = useState(false)
-  const [prefs, setPrefs] = useState<Prefs>({ font: 'book', size: 1, ignoreCase: false, readAloud: false, rate: 1, voiceURI: '' })
+  const [prefs, setPrefs] = useState<Prefs>({ font: 'book', size: 1, ignoreCase: false })
   const [jumping, setJumping] = useState(false)
   const [frontMatterDismissed, setFrontMatterDismissed] = useState(false)
   const [startReady, setStartReady] = useState(!pendingStart)
@@ -140,16 +143,6 @@ export default function TypingClient({
       rerender()
     }
   }, [prefs.ignoreCase, rerender])
-  // Read aloud: each word is spoken as you finish typing it
-  const sliceText = useCallback((from: number, to: number) => engineRef.current.slice(from, to), [])
-  const voice = useReadAloud({
-    enabled: prefs.readAloud,
-    rate: prefs.rate,
-    voiceURI: prefs.voiceURI,
-    position: engine.verified,
-    slice: sliceText,
-  })
-
   const updatePrefs = (p: Partial<Prefs>) =>
     setPrefs((prev) => {
       const next = { ...prev, ...p }
@@ -271,6 +264,9 @@ export default function TypingClient({
       const e = engineRef.current
       if (e.keystrokes > 0 && e.idleFor(now) > ROTATE_AFTER_MS && e.cursor === e.verified && !isGuest) {
         void flush()
+        // Keep what this sitting added to XP and the daily goal
+        const st = e.stats()
+        banked.current = { chars: banked.current.chars + st.charsTyped, activeMs: banked.current.activeMs + st.activeMs }
         engineRef.current = newEngine(e.slice(e.offset, e.loadedEnd), e.offset, e.total, e.verified, e.ignoreCase)
         sessionIdRef.current = crypto.randomUUID()
         resetSession()
@@ -561,10 +557,20 @@ export default function TypingClient({
 
   // ---- stats -------------------------------------------------------------
   const stats = engine.stats()
+  const finished = engine.finished && (justFinished || engine.keystrokes > 0)
+  const live = reader
+    ? liveTotals(reader, {
+        chars: banked.current.chars + stats.charsTyped,
+        activeMs: banked.current.activeMs + stats.activeMs,
+        wpm: stats.wpm,
+        finishedBook: finished && !completedBefore,
+      })
+    : null
+  const liveXp = live ? xpFrom(live.totals) : 0
+  useProgressToasts(live, liveXp)
   const pct = book.charCount > 0 ? (engine.verified / book.charCount) * 100 : 0
   const remainingWords = Math.max(0, Math.round((book.charCount - engine.verified) / 5))
   const etaMs = stats.wpm ? (remainingWords / stats.wpm) * 60000 : null
-  const finished = engine.finished && (justFinished || engine.keystrokes > 0)
 
   const fontClass = prefs.font === 'mono' ? 'font-mono' : 'font-book'
 
@@ -606,46 +612,6 @@ export default function TypingClient({
           <div className="flex flex-wrap items-center gap-1">
             {chapters.length > 0 && (
               <ChapterMenu chapters={chapters} current={chapterIdx} total={book.charCount} disabled={jumping} onPick={jumpTo} onClosed={focusInput} />
-            )}
-            {voice.supported && (
-              <div className={cn('flex items-center rounded-md', prefs.readAloud && 'bg-secondary')}>
-                <Button
-                  variant="ghost" size="sm"
-                  title={prefs.readAloud ? 'Each word is read out as you type it. Click to turn off.' : 'Hear each word read out as you type it'}
-                  aria-pressed={prefs.readAloud}
-                  onClick={() => updatePrefs({ readAloud: !prefs.readAloud })}
-                >
-                  {prefs.readAloud ? <Volume2 className={cn('h-4 w-4', voice.speaking && 'text-primary')} /> : <VolumeX className="h-4 w-4" />}
-                  Read aloud
-                </Button>
-                {prefs.readAloud && voice.voices.length > 0 && (
-                  <select
-                    aria-label="Voice"
-                    title="Pick a voice"
-                    value={voice.voice?.voiceURI ?? ''}
-                    onChange={(e) => {
-                      updatePrefs({ voiceURI: e.target.value })
-                      voice.preview(e.target.value)
-                    }}
-                    className="mr-1 h-7 max-w-[10rem] cursor-pointer truncate rounded-md border-0 bg-background px-2 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  >
-                    <VoiceOptions voices={voice.voices} />
-                  </select>
-                )}
-                {prefs.readAloud && (
-                  <button
-                    type="button"
-                    className="mr-1 rounded px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground hover:bg-background hover:text-foreground"
-                    title="Voice speed"
-                    onClick={() => {
-                      const steps = [0.8, 1, 1.2, 1.5, 1.8]
-                      updatePrefs({ rate: steps[(steps.indexOf(prefs.rate) + 1) % steps.length] ?? 1 })
-                    }}
-                  >
-                    {prefs.rate}×
-                  </button>
-                )}
-              </div>
             )}
             <SettingsMenu
               prefs={prefs}
@@ -695,7 +661,13 @@ export default function TypingClient({
             <Stat value={formatNumber(Math.round(stats.charsTyped / 5))} label="words" hint="Words typed this session (5 characters = 1 word)" />
             {stats.errors > 0 && <Stat value={stats.errors} label={stats.errors === 1 ? 'mistake' : 'mistakes'} hint="Wrong keys pressed this session" />}
           </div>
-          <div className="text-right text-xs text-muted-foreground">
+          <div className="flex flex-col items-end gap-1 text-right text-xs text-muted-foreground">
+            {live && (
+              <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+                <DailyGoal words={live.todayWords} streak={live.streak} />
+                <LevelProgress xp={liveXp} compact />
+              </span>
+            )}
             <SaveIndicator status={syncStatus} guest={isGuest} bookId={book.id} />
           </div>
         </div>
@@ -724,6 +696,7 @@ export default function TypingClient({
             activeMs={stats.activeMs}
             words={Math.round(stats.charsTyped / 5)}
             isGuest={isGuest}
+            firstFinish={!completedBefore}
             onAgain={() => setConfirmRestart(true)}
           />
         ) : (
@@ -941,10 +914,10 @@ function SettingsMenu({
 }
 
 function CompletionCard({
-  title, fresh, wpm, accuracy, activeMs, words, isGuest, onAgain,
+  title, fresh, wpm, accuracy, activeMs, words, isGuest, firstFinish, onAgain,
 }: {
   title: string; fresh: boolean; wpm: number | null; accuracy: number | null; activeMs: number; words: number
-  isGuest: boolean; onAgain: () => void
+  isGuest: boolean; firstFinish: boolean; onAgain: () => void
 }) {
   return (
     <Card className="border-primary/30 bg-primary/5">
@@ -959,6 +932,9 @@ function CompletionCard({
             <strong>{accuracy ? accuracy.toFixed(1) : '–'}%</strong> accuracy · {formatNumber(words)} words in {formatDuration(activeMs)}
           </p>
         )}
+        {fresh && !isGuest && firstFinish && (
+          <p className="-mt-3 mb-6 text-sm font-medium text-primary">+{XP_PER_BOOK} XP for finishing the book</p>
+        )}
         <div className="flex flex-wrap justify-center gap-3">
           <Button asChild><Link href="/library">Pick another book</Link></Button>
           {!isGuest && (
@@ -969,30 +945,11 @@ function CompletionCard({
         {isGuest && (
           <p className="mt-6 text-sm text-muted-foreground">
             <Link href="/login?mode=signup" className="font-medium text-primary hover:underline">Make a free account</Link> to
-            keep your stats and show up on the leaderboard.
+            keep your stats, earn XP and badges, and show up on the leaderboard.
           </p>
         )}
       </CardContent>
     </Card>
-  )
-}
-
-/** Voice list: English voices first, the rest grouped under "Other languages". */
-function VoiceOptions({ voices }: { voices: SpeechSynthesisVoice[] }) {
-  const english = voices.filter((v) => /^en([-_]|$)/i.test(v.lang))
-  const other = voices.filter((v) => !/^en([-_]|$)/i.test(v.lang))
-  const label = (v: SpeechSynthesisVoice) => `${v.name.replace(/\s*\(.*\)\s*$/, '')} (${v.lang})`
-  return (
-    <>
-      <optgroup label="English">
-        {english.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{label(v)}</option>)}
-      </optgroup>
-      {other.length > 0 && (
-        <optgroup label="Other languages">
-          {other.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{label(v)}</option>)}
-        </optgroup>
-      )}
-    </>
   )
 }
 
