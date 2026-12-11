@@ -9,7 +9,7 @@ import { ArrowRight, BookOpen, Flag, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TypingEngine } from '@/lib/typing/engine'
 import { cn } from '@/lib/utils'
-import { pacerProgress, pickPassage, placeOf, raceWpm, type Passage } from '@/lib/race'
+import { fitToPace, pacerProgress, paceFrom, pickPassage, placeOf, raceWpm, type Passage } from '@/lib/race'
 
 const STORE_KEY = 'bt_race'
 const COUNTDOWN = 3
@@ -26,14 +26,23 @@ interface Saved {
   best: number
   races: number
   recent: string[] // passage ids, newest last
+  speeds: number[] // recent race speeds, newest last: sets how long races are
 }
 
 function readSaved(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null')
-    if (s && typeof s.best === 'number' && typeof s.races === 'number' && Array.isArray(s.recent)) return s
+    if (s && typeof s.best === 'number' && typeof s.races === 'number' && Array.isArray(s.recent)) {
+      const speeds = Array.isArray(s.speeds) ? s.speeds.filter((n: unknown) => typeof n === 'number' && n > 0) : []
+      return { best: s.best, races: s.races, recent: s.recent, speeds }
+    }
   } catch {}
-  return { best: 0, races: 0, recent: [] }
+  return { best: 0, races: 0, recent: [], speeds: [] }
+}
+
+/** The passage cut to about 25 seconds at `pace` wpm. */
+function sized(p: Passage, pace: number): Passage {
+  return { ...p, text: fitToPace(p.text, pace) }
 }
 
 type Phase = 'ready' | 'countdown' | 'racing' | 'done'
@@ -53,7 +62,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
   const [count, setCount] = useState(COUNTDOWN)
   const [now, setNow] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
-  const [saved, setSaved] = useState<Saved>({ best: 0, races: 0, recent: [] })
+  const [saved, setSaved] = useState<Saved>({ best: 0, races: 0, recent: [], speeds: [] })
   const [, setVersion] = useState(0)
 
   const engineRef = useRef(newEngine(passages[0].text))
@@ -65,14 +74,18 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
   useEffect(() => {
     const s = readSaved()
     setSaved(s)
-    const p = pickPassage(passages, s.recent)
+    const pace = paceFrom(s.speeds)
+    const p = sized(pickPassage(passages, s.recent, Math.random, pace), pace)
     setPassage(p)
     engineRef.current = newEngine(p.text)
     setVersion((v) => v + 1)
   }, [passages])
 
+  const pace = paceFrom(saved.speeds)
   const load = useCallback(
-    (p: Passage) => {
+    (picked: Passage) => {
+      // Always size from the full passage (the one in state may already be cut)
+      const p = sized(passages.find((x) => x.id === picked.id) ?? picked, paceFrom(readSaved().speeds))
       setPassage(p)
       engineRef.current = newEngine(p.text)
       setResult(null)
@@ -82,9 +95,12 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
       setVersion((v) => v + 1)
       requestAnimationFrame(() => inputRef.current?.focus())
     },
-    []
+    [passages]
   )
-  const next = useCallback(() => load(pickPassage(passages, [...saved.recent, passage.id])), [load, passages, saved.recent, passage.id])
+  const next = useCallback(
+    () => load(pickPassage(passages, [...saved.recent, passage.id], Math.random, paceFrom(readSaved().speeds))),
+    [load, passages, saved.recent, passage.id]
+  )
   const again = useCallback(() => load(passage), [load, passage])
 
   const start = useCallback(() => {
@@ -138,6 +154,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
       best: believable ? Math.max(s.best, Math.round(wpm)) : s.best,
       races: s.races + 1,
       recent: [...s.recent.filter((id) => id !== passage.id), passage.id].slice(-12),
+      speeds: believable ? [...s.speeds, Math.round(wpm)].slice(-10) : s.speeds,
     }
     localStorage.setItem(STORE_KEY, JSON.stringify(nextSaved))
     setSaved(nextSaved)
@@ -228,7 +245,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
         <div>
           <h1 className="font-book text-3xl font-semibold tracking-tight">Race</h1>
           <p className="text-sm text-muted-foreground">
-            One famous passage, as fast as you can. Beat the pacers, then beat yourself.
+            A famous passage sized to about 25 seconds at your speed. Beat the pacers, then beat yourself.
           </p>
         </div>
         <div className="text-right text-sm text-muted-foreground tabular-nums">
@@ -299,7 +316,11 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
             <span>
-              From <span className="font-medium text-foreground">{passage.title}</span> by {passage.author} · {words} words
+              From <span className="font-medium text-foreground">{passage.title}</span> by {passage.author} · {words} words,
+              about {Math.round(raceSeconds(passage.text.length, pace))}s at{' '}
+              <span title={saved.speeds.length ? 'Your average over your last few races' : 'Races resize to your speed after your first one'}>
+                {saved.speeds.length ? `your pace (${pace} wpm)` : `${pace} wpm`}
+              </span>
             </span>
             <span className="flex items-center gap-3">
               <span className="text-xs"><kbd className="kbd">Esc</kbd> restart</span>
@@ -312,6 +333,10 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
       )}
     </div>
   )
+}
+
+function raceSeconds(chars: number, wpm: number) {
+  return (chars / 5 / wpm) * 60
 }
 
 function newEngine(text: string) {
