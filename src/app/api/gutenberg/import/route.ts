@@ -5,7 +5,7 @@ import { NextRequest } from 'next/server'
 import { fail, ok } from '@/lib/api'
 import { detectChapters } from '@/lib/chapters'
 import { downloadGutenbergBook } from '@/lib/gutenberg'
-import { storeCover } from '@/lib/covers'
+import { openLibraryDescription, storeCover } from '@/lib/covers'
 import { createServiceSupabase, getServerUser } from '@/lib/supabase-server'
 
 export const maxDuration = 60
@@ -34,11 +34,15 @@ export async function POST(request: NextRequest) {
   if (!book) return fail('Could not download that book from Project Gutenberg.', 502)
 
   const { coverSource, ...fields } = book
-  const cover_url = await storeCover(admin, gutenbergId, coverSource)
+  const [cover_url, description] = await Promise.all([
+    storeCover(admin, gutenbergId, coverSource),
+    fields.description ?? openLibraryDescription(fields.title, fields.author),
+  ])
   const { data, error } = await admin
     .from('books')
     .insert({
       ...fields,
+      description,
       cover_url,
       chapters: detectChapters(book.content),
       is_public: true,

@@ -12,7 +12,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "backfill:books": "tsx --env-file=.env.local scripts/backfill-metadata.ts",
-    "backfill:covers": "tsx --env-file=.env.local scripts/backfill-covers.ts"
+    "backfill:covers": "tsx --env-file=.env.local scripts/backfill-covers.ts",
+    "build:passages": "tsx --env-file=.env.local scripts/build-passages.ts"
   },
   "repository": {
     "type": "git",

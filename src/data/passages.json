@@ -1,0 +1,233 @@
+[
+  {
+    "id": "1342-0",
+    "bookId": "10b3f784-8d05-42d5-b970-4d7fccd37ec7",
+    "title": "Pride and Prejudice",
+    "author": "Jane Austen",
+    "text": "It is a truth universally acknowledged, that a single man in possession of a good fortune must be in want of a wife. However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered as the rightful property of some one or other of their daughters."
+  },
+  {
+    "id": "98-1",
+    "bookId": "fe57f58c-e5f1-4fd9-85a4-827a9f588bbc",
+    "title": "A Tale of Two Cities",
+    "author": "Charles Dickens",
+    "text": "It was the best of times, it was the worst of times, it was the age of wisdom, it was the age of foolishness, it was the epoch of belief, it was the epoch of incredulity, it was the season of Light, it was the season of Darkness, it was the spring of hope, it was the winter of despair, we had everything before us, we had nothing before us, we were all going direct to Heaven, we were all going direct the other way--in short, the period was so far like the present period, that some of its noisiest authorities insisted on its being received, for good or for evil, in the superlative degree of comparison only."
+  },
+  {
+    "id": "46-2",
+    "bookId": "44a6f86d-eafc-4981-b19f-ada238006dc0",
+    "title": "A Christmas Carol",
+    "author": "Charles Dickens",
+    "text": "MARLEY was dead: to begin with. There is no doubt whatever about that. The register of his burial was signed by the clergyman, the clerk, the undertaker, and the chief mourner. Scrooge signed it: and Scrooge's name was good upon 'Change, for anything he chose to put his hand to."
+  },
+  {
+    "id": "11-3",
+    "bookId": "8eb2389d-9b3a-4a7d-9b52-c50c4e176767",
+    "title": "Alice's Adventures in Wonderland",
+    "author": "Lewis Carroll",
+    "text": "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do: once or twice she had peeped into the book her sister was reading, but it had no pictures or conversations in it, \"and what is the use of a book,\" thought Alice \"without pictures or conversations?\" So she was considering in her own mind (as well as she could, for the hot day made her feel very sleepy and stupid), whether the pleasure of making a daisy-chain would be worth the trouble of getting up and picking the daisies, when suddenly a White Rabbit with pink eyes ran close by her."
+  },
+  {
+    "id": "5200-4",
+    "bookId": "6ee115c8-fb2a-4aba-bd88-ac9b5e487a26",
+    "title": "Metamorphosis",
+    "author": "Franz Kafka",
+    "text": "One morning, when Gregor Samsa woke from troubled dreams, he found himself transformed in his bed into a horrible vermin. He lay on his armour-like back, and if he lifted his head a little he could see his brown belly, slightly domed and divided by arches into stiff sections. The bedding was hardly able to cover it and seemed ready to slide off any moment."
+  },
+  {
+    "id": "84-5",
+    "bookId": "60635ae4-65b5-4267-bf96-108727f20cdb",
+    "title": "Frankenstein",
+    "author": "Mary Wollstonecraft Shelley",
+    "text": "It was on a dreary night of November that I beheld the accomplishment of my toils. With an anxiety that almost amounted to agony, I collected the instruments of life around me, that I might infuse a spark of being into the lifeless thing that lay at my feet. It was already one in the morning; the rain pattered dismally against the panes, and my candle was nearly burnt out, when, by the glimmer of the half-extinguished light, I saw the dull yellow eye of the creature open; it breathed hard, and a convulsive motion agitated its limbs."
+  },
+  {
+    "id": "1399-6",
+    "bookId": "9f8ac34d-5b27-4224-a24f-4d351c98ce6d",
+    "title": "Anna Karenina",
+    "author": "graf Leo Tolstoy",
+    "text": "Happy families are all alike; every unhappy family is unhappy in its own way. Everything was in confusion in the Oblonskys' house. The wife had discovered that the husband was carrying on an intrigue with a French girl, who had been a governess in their family, and she had announced to her husband that she could not go on living in the same house with him."
+  },
+  {
+    "id": "64317-7",
+    "bookId": "2eecd49e-98cf-466e-b810-946674bfcf43",
+    "title": "The Great Gatsby",
+    "author": "F. Scott Fitzgerald",
+    "text": "In my younger and more vulnerable years my father gave me some advice that I've been turning over in my mind ever since. \"Whenever you feel like criticizing anyone,\" he told me, \"just remember that all the people in this world haven't had the advantages that you've had.\" He didn't say any more, but we've always been unusually communicative in a reserved way, and I understood that he meant a great deal more than that."
+  },
+  {
+    "id": "64317-8",
+    "bookId": "2eecd49e-98cf-466e-b810-946674bfcf43",
+    "title": "The Great Gatsby",
+    "author": "F. Scott Fitzgerald",
+    "text": "So we beat on, boats against the current, borne back ceaselessly into the past."
+  },
+  {
+    "id": "1661-9",
+    "bookId": "410dc4eb-f754-4b27-b325-d85ea53a87ff",
+    "title": "The Adventures of Sherlock Holmes",
+    "author": "Arthur Conan Doyle",
+    "text": "To Sherlock Holmes she is always the woman. I have seldom heard him mention her under any other name. In his eyes she eclipses and predominates the whole of her sex. It was not that he felt any emotion akin to love for Irene Adler. All emotions, and that one particularly, were abhorrent to his cold, precise but admirably balanced mind."
+  },
+  {
+    "id": "1260-10",
+    "bookId": "375bf5a1-2863-4e32-bbd0-624307ddbcdf",
+    "title": "Jane Eyre",
+    "author": "Charlotte Brontë",
+    "text": "There was no possibility of taking a walk that day. We had been wandering, indeed, in the leafless shrubbery an hour in the morning; but since dinner (Mrs. Reed, when there was no company, dined early) the cold winter wind had brought with it clouds so sombre, and a rain so penetrating, that further outdoor exercise was now out of the question."
+  },
+  {
+    "id": "16-11",
+    "bookId": "87034f55-9b3f-46c2-ac97-39757bceb495",
+    "title": "Peter Pan",
+    "author": "J. M. Barrie",
+    "text": "All children, except one, grow up. They soon know that they will grow up, and the way Wendy knew was this. One day when she was two years old she was playing in a garden, and she plucked another flower and ran with it to her mother. I suppose she must have looked rather delightful, for Mrs. Darling put her hand to her heart and cried, \"Oh, why can't you remain like this for ever!\""
+  },
+  {
+    "id": "174-12",
+    "bookId": "a5d637ac-8db1-4e34-9c9e-835dc78cea19",
+    "title": "The Picture of Dorian Gray",
+    "author": "Oscar Wilde",
+    "text": "The studio was filled with the rich odour of roses, and when the light summer wind stirred amidst the trees of the garden, there came through the open door the heavy scent of the lilac, or the more delicate perfume of the pink-flowering thorn."
+  },
+  {
+    "id": "1524-13",
+    "bookId": "107355f6-5dcf-4927-98c5-f6585390a1d3",
+    "title": "Hamlet",
+    "author": "William Shakespeare",
+    "text": "To be, or not to be, that is the question: Whether 'tis nobler in the mind to suffer The slings and arrows of outrageous fortune, Or to take arms against a sea of troubles, And by opposing end them? To die--to sleep, No more; and by a sleep to say we end The heart-ache, and the thousand natural shocks That flesh is heir to: 'tis a consummation Devoutly to be wish'd."
+  },
+  {
+    "id": "768-14",
+    "bookId": "453e5c7e-ec7e-4f94-a72b-96517e8f77b5",
+    "title": "Wuthering Heights",
+    "author": "Emily Brontë",
+    "text": "I have just returned from a visit to my landlord--the solitary neighbour that I shall be troubled with. This is certainly a beautiful country! In all England, I do not believe that I could have fixed on a situation so completely removed from the stir of society. A perfect misanthropist's Heaven--and Mr. Heathcliff and I are such a suitable pair to divide the desolation between us."
+  },
+  {
+    "id": "120-15",
+    "bookId": "05869127-d3b9-4c5e-85a4-9ecb2705a17d",
+    "title": "Treasure Island",
+    "author": "Robert Louis Stevenson",
+    "text": "Squire Trelawney, Dr. Livesey, and the rest of these gentlemen having asked me to write down the whole particulars about Treasure Island, from the beginning to the end, keeping nothing back but the bearings of the island, and that only because there is still treasure not yet lifted, I take up my pen in the year of grace 17--, and go back to the time when my father kept the Admiral Benbow inn and the brown old seaman with the sabre cut first took up his lodging under our roof."
+  },
+  {
+    "id": "36-16",
+    "bookId": "9dba8097-d358-4c49-a34b-597a52cb0655",
+    "title": "The War of the Worlds",
+    "author": "H. G. Wells",
+    "text": "No one would have believed in the last years of the nineteenth century that this world was being watched keenly and closely by intelligences greater than man's and yet as mortal as his own; that as men busied themselves about their various concerns they were scrutinised and studied, perhaps almost as narrowly as a man with a microscope might scrutinise the transient creatures that swarm and multiply in a drop of water."
+  },
+  {
+    "id": "219-17",
+    "bookId": "35aff12b-ee1f-4080-ba76-7acfb76f601e",
+    "title": "Heart of Darkness",
+    "author": "Joseph Conrad",
+    "text": "The Nellie, a cruising yawl, swung to her anchor without a flutter of the sails, and was at rest. The flood had made, the wind was nearly calm, and being bound down the river, the only thing for it was to come to and wait for the turn of the tide."
+  },
+  {
+    "id": "76-18",
+    "bookId": "4709c44a-00f3-480f-81d0-9136c83380c2",
+    "title": "Adventures of Huckleberry Finn",
+    "author": "Mark Twain",
+    "text": "You don't know about me without you have read a book by the name of The Adventures of Tom Sawyer; but that ain't no matter. That book was made by Mr. Mark Twain, and he told the truth, mainly. There was things which he stretched, but mainly he told the truth."
+  },
+  {
+    "id": "514-19",
+    "bookId": "f1e603ee-3a30-4192-a14c-8e53d0105868",
+    "title": "Little Women",
+    "author": "Louisa May Alcott",
+    "text": "\"Christmas won't be Christmas without any presents,\" grumbled Jo, lying on the rug. \"It's so dreadful to be poor!\" sighed Meg, looking down at her old dress. \"I don't think it's fair for some girls to have plenty of pretty things, and other girls nothing at all,\" added little Amy, with an injured sniff."
+  },
+  {
+    "id": "35-20",
+    "bookId": "23688dd7-6e46-434b-8b1b-dd4e64a40b3d",
+    "title": "The Time Machine",
+    "author": "H. G. Wells",
+    "text": "The Time Traveller (for so it will be convenient to speak of him) was expounding a recondite matter to us. His grey eyes shone and twinkled, and his usually pale face was flushed and animated. The fire burnt brightly, and the soft radiance of the incandescent lights in the lilies of silver caught the bubbles that flashed and passed in our glasses."
+  },
+  {
+    "id": "1400-21",
+    "bookId": "055557cb-eb4f-4059-9ee7-462559eed1a0",
+    "title": "Great Expectations",
+    "author": "Charles Dickens",
+    "text": "My father's family name being Pirrip, and my Christian name Philip, my infant tongue could make of both names nothing longer or more explicit than Pip. So, I called myself Pip, and came to be called Pip. I give Pirrip as my father's family name, on the authority of his tombstone and my sister,--Mrs. Joe Gargery, who married the blacksmith."
+  },
+  {
+    "id": "1513-22",
+    "bookId": "f13a5d06-716d-4d82-a50d-f1ac7b5e50c0",
+    "title": "Romeo and Juliet",
+    "author": "William Shakespeare",
+    "text": "But soft, what light through yonder window breaks? It is the east, and Juliet is the sun! Arise fair sun and kill the envious moon, Who is already sick and pale with grief, That thou her maid art far more fair than she. Be not her maid since she is envious; Her vestal livery is but sick and green, And none but fools do wear it; cast it off."
+  },
+  {
+    "id": "74-23",
+    "bookId": "39218d6f-f1ad-4e44-95d2-b2c55fec291b",
+    "title": "The Adventures of Tom Sawyer",
+    "author": "Mark Twain",
+    "text": "The old lady pulled her spectacles down and looked over them about the room; then she put them up and looked out under them. She seldom or never looked through them for so small a thing as a boy; they were her state pair, the pride of her heart, and were built for \"style,\" not service--she could have seen through a pair of stove-lids just as well."
+  },
+  {
+    "id": "158-24",
+    "bookId": "45a667f6-7637-4ee5-8d7e-e2dc9947b9a4",
+    "title": "Emma",
+    "author": "Jane Austen",
+    "text": "Emma Woodhouse, handsome, clever, and rich, with a comfortable home and happy disposition, seemed to unite some of the best blessings of existence; and had lived nearly twenty-one years in the world with very little to distress or vex her. She was the youngest of the two daughters of a most affectionate, indulgent father; and had, in consequence of her sister's marriage, been mistress of his house from a very early period."
+  },
+  {
+    "id": "345-25",
+    "bookId": "0f73ed0e-830e-4dba-a483-334707d9d17c",
+    "title": "Dracula",
+    "author": "Bram Stoker",
+    "text": "Left Munich at 8:35 P. M., on 1st May, arriving at Vienna early next morning; should have arrived at 6:46, but train was an hour late. Buda-Pesth seems a wonderful place, from the glimpse which I got of it from the train and the little I could walk through the streets."
+  },
+  {
+    "id": "205-26",
+    "bookId": "84fbed2e-9d37-4cec-be26-3104b7d3a7eb",
+    "title": "Walden",
+    "author": "Henry David Thoreau",
+    "text": "I went to the woods because I wished to live deliberately, to front only the essential facts of life, and see if I could not learn what it had to teach, and not, when I came to die, discover that I had not lived. I did not wish to live what was not life, living is so dear; nor did I wish to practise resignation, unless it was quite necessary."
+  },
+  {
+    "id": "1065-27",
+    "bookId": "fcf78b41-94f8-4c48-b790-f4a0724dcea6",
+    "title": "The Raven",
+    "author": "Edgar Allan Poe",
+    "text": "Once upon a midnight dreary, while I pondered, weak and weary, Over many a quaint and curious volume of forgotten lore-- While I nodded, nearly napping, suddenly there came a tapping, As of some one gently rapping, rapping at my chamber door. \"'Tis some visiter,\" I muttered, \"tapping at my chamber door-- Only this and nothing more.\""
+  },
+  {
+    "id": "55-28",
+    "bookId": "8834b3f0-b5fd-4ced-a6dd-411359bcaffb",
+    "title": "The Wonderful Wizard of Oz",
+    "author": "L. Frank Baum",
+    "text": "Dorothy lived in the midst of the great Kansas prairies, with Uncle Henry, who was a farmer, and Aunt Em, who was the farmer's wife. Their house was small, for the lumber to build it had to be carried by wagon many miles. There were four walls, a floor and a roof, which made one room; and this room contained a rusty looking cookstove, a cupboard for the dishes, a table, three or four chairs, and the beds."
+  },
+  {
+    "id": "33-29",
+    "bookId": "b93b9bb4-af5f-41fa-b957-5bf1e54e11eb",
+    "title": "The Scarlet Letter",
+    "author": "Nathaniel Hawthorne",
+    "text": "A throng of bearded men, in sad-coloured garments and grey steeple-crowned hats, intermixed with women, some wearing hoods, and others bareheaded, was assembled in front of a wooden edifice, the door of which was heavily timbered with oak, and studded with iron spikes. The founders of a new colony, whatever Utopia of human virtue and happiness they might originally project, have invariably recognised it among their earliest practical necessities to allot a portion of the virgin soil as a cemetery, and another portion as the site of a prison."
+  },
+  {
+    "id": "1184-30",
+    "bookId": "e69a8d75-5700-47bc-a2f9-eacbe87a6c31",
+    "title": "The Count of Monte Cristo",
+    "author": "Alexandre Dumas",
+    "text": "On the 24th of February, 1815, the look-out at Notre-Dame de la Garde signalled the three-master, the Pharaon from Smyrna, Trieste, and Naples. As usual, a pilot put off immediately, and rounding the Château d'If, got on board the vessel between Cape Morgiou and Rion island."
+  },
+  {
+    "id": "1533-31",
+    "bookId": "f5add795-ad37-459d-b76c-d1dac15226f2",
+    "title": "Macbeth",
+    "author": "William Shakespeare",
+    "text": "Tomorrow, and tomorrow, and tomorrow, Creeps in this petty pace from day to day, To the last syllable of recorded time; And all our yesterdays have lighted fools The way to dusty death. Out, out, brief candle! Life's but a walking shadow; a poor player, That struts and frets his hour upon the stage, And then is heard no more: it is a tale Told by an idiot, full of sound and fury, Signifying nothing."
+  },
+  {
+    "id": "43-32",
+    "bookId": "17b9b760-06a5-429a-b783-68d03c1957de",
+    "title": "The strange case of Dr. Jekyll and Mr. Hyde",
+    "author": "Robert Louis Stevenson",
+    "text": "Mr. Utterson the lawyer was a man of a rugged countenance that was never lighted by a smile; cold, scanty and embarrassed in discourse; backward in sentiment; lean, long, dusty, dreary and yet somehow lovable. At friendly meetings, and when the wine was to his taste, something eminently human beaconed from his eye; something indeed which never found its way into his talk, but which spoke not only in these silent symbols of the after-dinner face, but more often and loudly in the acts of his life."
+  }
+]

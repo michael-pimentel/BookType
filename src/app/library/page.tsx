@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import { unstable_cache } from 'next/cache'
+import { cookies } from 'next/headers'
+import { GUEST_COOKIE, parseGuestPositions } from '@/lib/guestProgress'
 import { createAnonSupabase, getServerUser } from '@/lib/supabase-server'
 import type { BookSummary, ProgressRow } from '@/types'
 import { BOOK_COLUMNS, PAGE_SIZE } from '@/lib/books'
@@ -61,19 +63,50 @@ export default async function LibraryPage() {
 
   let progress: (ProgressRow & { book: BookSummary | null })[] = []
   let myBooks: BookSummary[] = []
+  // Books started as a guest on this device (newest last)
+  const guest = parseGuestPositions((await cookies()).get(GUEST_COOKIE)?.value)
+  const guestIds = Object.keys(guest).filter((id) => guest[id] > 0)
 
   if (user) {
-    const [p, mine] = await Promise.all([
+    const loadProgress = () =>
       supabase
         .from('progress')
         .select(`book_id, position, completed, times_completed, updated_at, book:books(${BOOK_COLUMNS})`)
         .eq('user_id', user.id)
         .order('updated_at', { ascending: false })
-        .limit(200),
+        .limit(200)
+    const [p, mine] = await Promise.all([
+      loadProgress(),
       supabase.from('books').select(BOOK_COLUMNS).eq('created_by', user.id).eq('is_public', false).order('created_at', { ascending: false }),
     ])
     progress = (p.data ?? []) as unknown as typeof progress
     myBooks = (mine.data ?? []) as BookSummary[]
+
+    // Just signed up? Move the places they reached as a guest into the account.
+    const started = new Set(progress.map((r) => r.book_id))
+    const toMove = guestIds.filter((id) => !started.has(id))
+    if (toMove.length) {
+      await Promise.all(toMove.map((id) => supabase.rpc('set_book_position', { p_book_id: id, p_position: guest[id] })))
+      progress = ((await loadProgress()).data ?? []) as unknown as typeof progress
+    }
+  } else if (guestIds.length) {
+    const { data } = await supabase.from('books').select(BOOK_COLUMNS).eq('is_public', true).in('id', guestIds)
+    const byId = new Map(((data ?? []) as BookSummary[]).map((b) => [b.id, b]))
+    progress = guestIds
+      .reverse()
+      .filter((id) => byId.has(id))
+      .map((id) => {
+        const book = byId.get(id)!
+        const position = Math.min(guest[id], book.char_count)
+        return {
+          book_id: id,
+          position,
+          completed: position >= book.char_count,
+          times_completed: position >= book.char_count ? 1 : 0,
+          updated_at: '',
+          book,
+        } as ProgressRow & { book: BookSummary }
+      })
   }
 
   const continueItems: ContinueItem[] = progress

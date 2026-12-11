@@ -1,6 +1,8 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { unstable_cache } from 'next/cache'
+import { cookies } from 'next/headers'
+import { GUEST_COOKIE, parseGuestPositions } from '@/lib/guestProgress'
 import { Button } from '@/components/ui/button'
 import { BookCard } from '@/components/BookCard'
 import { createAnonSupabase, getServerUser } from '@/lib/supabase-server'
@@ -49,6 +51,15 @@ export default async function HomePage() {
     // Landing page still renders if the database is unreachable
   }
 
+  // Back again as a guest? Offer the book they were typing.
+  const guest = parseGuestPositions((await cookies()).get(GUEST_COOKIE)?.value)
+  const lastId = Object.keys(guest).filter((id) => guest[id] > 0).pop()
+  let resume: { id: string; title: string } | null = null
+  if (lastId) {
+    const { data } = await createAnonSupabase().from('books').select('id, title, char_count').eq('id', lastId).maybeSingle()
+    if (data && guest[lastId] < data.char_count) resume = { id: data.id, title: data.title }
+  }
+
   return (
     <div>
       {/* Hero */}
@@ -65,13 +76,25 @@ export default async function HomePage() {
           a whole novel a few pages at a time and race your friends on the leaderboard.
         </p>
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-          <Button asChild size="lg" className="px-8 text-base">
-            <Link href="/login?mode=signup">Create a free account</Link>
-          </Button>
+          {resume ? (
+            <Button asChild size="lg" className="max-w-full px-8 text-base">
+              <Link href={`/type/${resume.id}`} className="truncate">Continue {resume.title}</Link>
+            </Button>
+          ) : (
+            <Button asChild size="lg" className="px-8 text-base">
+              <Link href={starters[0] ? `/type/${starters[0].id}` : '/library'}>Start typing, no account needed</Link>
+            </Button>
+          )}
           <Button asChild size="lg" variant="outline" className="px-8 text-base">
-            <Link href={starters[0] ? `/type/${starters[0].id}` : '/library'}>Try it, no sign-up</Link>
+            <Link href="/library">Browse {resume ? 'the library' : 'the books'}</Link>
           </Button>
         </div>
+        <p className="mt-4 text-sm text-muted-foreground">
+          Your place is saved on this device.{' '}
+          <Link href="/login?mode=signup" className="font-medium text-primary hover:underline">Make a free account</Link> to keep
+          it everywhere and join the leaderboard. Short on time?{' '}
+          <Link href="/race" className="font-medium text-primary hover:underline">Race a famous passage</Link>.
+        </p>
       </div>
       </section>
 

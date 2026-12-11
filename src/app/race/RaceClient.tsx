@@ -1,0 +1,384 @@
+'use client'
+
+// Race: type one famous passage as fast as you can against a few pacers.
+// Everything stays in the browser; personal bests live in localStorage.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import { ArrowRight, BookOpen, Flag, RotateCcw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { TypingEngine } from '@/lib/typing/engine'
+import { cn } from '@/lib/utils'
+import { pacerProgress, pickPassage, placeOf, raceWpm, type Passage } from '@/lib/race'
+
+const STORE_KEY = 'bt_race'
+const COUNTDOWN = 3
+// Faster than any human sustains: don't keep it as a personal best
+const MAX_BELIEVABLE_WPM = 250
+
+const PACERS = [
+  { name: 'Bookworm', wpm: 35 },
+  { name: 'Clerk', wpm: 60 },
+  { name: 'Stenographer', wpm: 90 },
+]
+
+interface Saved {
+  best: number
+  races: number
+  recent: string[] // passage ids, newest last
+}
+
+function readSaved(): Saved {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY) || 'null')
+    if (s && typeof s.best === 'number' && typeof s.races === 'number' && Array.isArray(s.recent)) return s
+  } catch {}
+  return { best: 0, races: 0, recent: [] }
+}
+
+type Phase = 'ready' | 'countdown' | 'racing' | 'done'
+
+interface Result {
+  wpm: number
+  accuracy: number
+  seconds: number
+  place: number
+  newBest: boolean
+  previousBest: number
+}
+
+export default function RaceClient({ passages }: { passages: Passage[] }) {
+  const [passage, setPassage] = useState<Passage>(passages[0])
+  const [phase, setPhase] = useState<Phase>('ready')
+  const [count, setCount] = useState(COUNTDOWN)
+  const [now, setNow] = useState(0)
+  const [result, setResult] = useState<Result | null>(null)
+  const [saved, setSaved] = useState<Saved>({ best: 0, races: 0, recent: [] })
+  const [, setVersion] = useState(0)
+
+  const engineRef = useRef(newEngine(passages[0].text))
+  const startedAt = useRef(0)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const engine = engineRef.current
+
+  // Random first passage after mount (keeps server and client render equal)
+  useEffect(() => {
+    const s = readSaved()
+    setSaved(s)
+    const p = pickPassage(passages, s.recent)
+    setPassage(p)
+    engineRef.current = newEngine(p.text)
+    setVersion((v) => v + 1)
+  }, [passages])
+
+  const load = useCallback(
+    (p: Passage) => {
+      setPassage(p)
+      engineRef.current = newEngine(p.text)
+      setResult(null)
+      setPhase('ready')
+      setCount(COUNTDOWN)
+      setNow(0)
+      setVersion((v) => v + 1)
+      requestAnimationFrame(() => inputRef.current?.focus())
+    },
+    []
+  )
+  const next = useCallback(() => load(pickPassage(passages, [...saved.recent, passage.id])), [load, passages, saved.recent, passage.id])
+  const again = useCallback(() => load(passage), [load, passage])
+
+  const start = useCallback(() => {
+    if (phase !== 'ready') return
+    setPhase('countdown')
+    setCount(COUNTDOWN)
+    inputRef.current?.focus()
+  }, [phase])
+
+  // 3, 2, 1, go
+  useEffect(() => {
+    if (phase !== 'countdown') return
+    if (count === 0) {
+      startedAt.current = performance.now()
+      setNow(startedAt.current)
+      setPhase('racing')
+      return
+    }
+    const t = setTimeout(() => setCount((c) => c - 1), 700)
+    return () => clearTimeout(t)
+  }, [phase, count])
+
+  // Clock for the pacers
+  useEffect(() => {
+    if (phase !== 'racing') return
+    let raf = 0
+    const tick = () => {
+      setNow(performance.now())
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [phase])
+
+  const finish = useCallback(() => {
+    const e = engineRef.current
+    const ms = performance.now() - startedAt.current
+    const wpm = raceWpm(passage.text.length, ms)
+    const st = e.stats()
+    const s = readSaved()
+    const believable = wpm <= MAX_BELIEVABLE_WPM
+    const r: Result = {
+      wpm,
+      accuracy: st.accuracy ?? 100,
+      seconds: ms / 1000,
+      place: placeOf(wpm, PACERS.map((p) => p.wpm)),
+      newBest: believable && wpm > s.best,
+      previousBest: s.best,
+    }
+    const nextSaved: Saved = {
+      best: believable ? Math.max(s.best, Math.round(wpm)) : s.best,
+      races: s.races + 1,
+      recent: [...s.recent.filter((id) => id !== passage.id), passage.id].slice(-12),
+    }
+    localStorage.setItem(STORE_KEY, JSON.stringify(nextSaved))
+    setSaved(nextSaved)
+    setResult(r)
+    setPhase('done')
+  }, [passage])
+
+  // Typing (same hidden-textarea approach as the book page)
+  useEffect(() => {
+    const ta = inputRef.current
+    if (!ta) return
+    const reset = () => {
+      ta.value = '    '
+      ta.setSelectionRange(4, 4)
+    }
+    reset()
+    const onBeforeInput = (ev: InputEvent) => {
+      ev.preventDefault()
+      if (phase === 'ready' && ev.inputType === 'insertText') {
+        start()
+        return
+      }
+      if (phase !== 'racing') return
+      const e = engineRef.current
+      const t = performance.now()
+      if (ev.inputType === 'insertText' && ev.data) for (const ch of ev.data) if (e.insert(ch, t) !== 'ok') break
+      if (ev.inputType === 'deleteContentBackward') e.backspace(t)
+      if (ev.inputType === 'deleteWordBackward') e.deleteWord(t)
+      setVersion((v) => v + 1)
+      if (e.finished) finish()
+    }
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Tab') ev.preventDefault()
+      if (ev.key === 'Enter' && phase === 'ready') {
+        ev.preventDefault()
+        start()
+      }
+    }
+    ta.addEventListener('beforeinput', onBeforeInput)
+    ta.addEventListener('input', reset)
+    ta.addEventListener('keydown', onKeyDown)
+    return () => {
+      ta.removeEventListener('beforeinput', onBeforeInput)
+      ta.removeEventListener('input', reset)
+      ta.removeEventListener('keydown', onKeyDown)
+    }
+  }, [phase, start, finish])
+
+  // Results screen shortcuts; typing anywhere focuses the input otherwise
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (phase === 'done') {
+        if (ev.key === 'Enter') {
+          ev.preventDefault()
+          next()
+        } else if (ev.key === 'Escape') again()
+        return
+      }
+      if (ev.key === 'Escape') {
+        again()
+        return
+      }
+      const tag = (document.activeElement as HTMLElement | null)?.tagName
+      if (document.activeElement === inputRef.current || tag === 'INPUT' || tag === 'SELECT') return
+      if ((tag === 'BUTTON' || tag === 'A') && (ev.key === ' ' || ev.key === 'Enter')) return
+      if (ev.key.length === 1 && !ev.metaKey && !ev.ctrlKey && !ev.altKey) inputRef.current?.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [phase, next, again])
+
+  const elapsed = phase === 'racing' ? now - startedAt.current : result ? result.seconds * 1000 : 0
+  const len = passage.text.length
+  const liveWpm = phase === 'racing' && elapsed > 1500 ? raceWpm(engine.verified, elapsed) : null
+  const words = useMemo(() => passage.text.split(' ').length, [passage])
+
+  // The ghost is the best from before this race
+  const ghost = phase === 'done' && result ? result.previousBest : saved.best
+  const lanes = [
+    { name: 'You', you: true, progress: engine.verified / len, wpm: phase === 'done' && result ? result.wpm : liveWpm },
+    ...(ghost > 0 ? [{ name: 'Your best', you: false, progress: pacerProgress(ghost, elapsed, len), wpm: ghost }] : []),
+    ...PACERS.map((p) => ({ name: p.name, you: false, progress: pacerProgress(p.wpm, elapsed, len), wpm: p.wpm })),
+  ]
+
+  return (
+    <div className="container mx-auto max-w-4xl px-4 py-8">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-book text-3xl font-semibold tracking-tight">Race</h1>
+          <p className="text-sm text-muted-foreground">
+            One famous passage, as fast as you can. Beat the pacers, then beat yourself.
+          </p>
+        </div>
+        <div className="text-right text-sm text-muted-foreground tabular-nums">
+          {saved.best > 0 && (
+            <>
+              Best <strong className="text-foreground">{saved.best} wpm</strong> · {saved.races} {saved.races === 1 ? 'race' : 'races'}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Lanes */}
+      <div className="mb-6 space-y-2.5 rounded-xl border bg-card p-4 shadow-sm">
+        {lanes.map((l) => (
+          <div key={l.name} className="flex items-center gap-3">
+            <span className={cn('w-20 shrink-0 truncate text-sm sm:w-28', l.you ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
+              {l.name}
+            </span>
+            <div className="relative h-2 flex-1 rounded-full bg-muted">
+              <div
+                className={cn('absolute inset-y-0 left-0 rounded-full', l.you ? 'bg-primary' : 'bg-foreground/25')}
+                style={{ width: `${Math.min(100, l.progress * 100)}%` }}
+              />
+              <Flag className="absolute -right-1 -top-1.5 h-3.5 w-3.5 text-muted-foreground/60" aria-hidden="true" />
+            </div>
+            <span className={cn('w-14 shrink-0 text-right text-xs tabular-nums sm:w-16', l.you ? 'text-foreground' : 'text-muted-foreground')}>
+              {l.wpm === null ? '–' : `${Math.round(l.wpm)} wpm`}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {phase === 'done' && result ? (
+        <Results result={result} passage={passage} words={words} onNext={next} onAgain={again} />
+      ) : (
+        <div className="relative">
+          <textarea
+            ref={inputRef}
+            aria-label="Typing input"
+            autoCapitalize="off"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            autoFocus
+            className="absolute left-0 top-0 h-px w-px resize-none opacity-0 text-[16px]"
+          />
+          <div
+            onMouseDown={(e) => {
+              e.preventDefault()
+              inputRef.current?.focus()
+              if (phase === 'ready') start()
+            }}
+            className="typing-box relative cursor-text select-none rounded-xl border bg-card px-6 py-6 font-book text-lg leading-[1.9] shadow-sm sm:px-10 sm:text-xl"
+          >
+            <Passage engine={engine} />
+            {phase !== 'racing' && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-background/75 backdrop-blur-[2px]">
+                {phase === 'countdown' ? (
+                  <span className="font-book text-6xl font-semibold tabular-nums text-primary">{count || 'Go'}</span>
+                ) : (
+                  <>
+                    <Button size="lg" onClick={start}>Start race</Button>
+                    <span className="mt-3 text-sm text-muted-foreground">or press any key</span>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+            <span>
+              From <span className="font-medium text-foreground">{passage.title}</span> by {passage.author} · {words} words
+            </span>
+            <span className="flex items-center gap-3">
+              <span className="text-xs"><kbd className="kbd">Esc</kbd> restart</span>
+              <Button variant="ghost" size="sm" onClick={next}>
+                Different passage <ArrowRight className="h-4 w-4" />
+              </Button>
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function newEngine(text: string) {
+  return new TypingEngine({ text, offset: 0, total: text.length, startPos: 0 })
+}
+
+function Passage({ engine }: { engine: TypingEngine }) {
+  const out: React.ReactNode[] = []
+  const cursor = engine.cursor
+  let run = ''
+  let cls = ''
+  const flush = () => {
+    if (run) out.push(<span key={out.length} className={cls}>{run}</span>)
+    run = ''
+  }
+  for (let p = 0; p < cursor; p++) {
+    const c = engine.isWrong(p) ? 'wrong' : 'done'
+    if (c !== cls) {
+      flush()
+      cls = c
+    }
+    run += engine.charAt(p) ?? ''
+  }
+  flush()
+  if (cursor < engine.total) {
+    out.push(<span key="caret" className={cn('caret', engine.blocked && 'caret-blocked')}>{engine.charAt(cursor)}</span>)
+    out.push(<span key="rest" className="todo">{engine.slice(cursor + 1, engine.total)}</span>)
+  }
+  return <p>{out}</p>
+}
+
+const PLACES = ['1st', '2nd', '3rd', '4th']
+
+function Results({
+  result, passage, words, onNext, onAgain,
+}: {
+  result: Result; passage: Passage; words: number; onNext: () => void; onAgain: () => void
+}) {
+  return (
+    <div className="animate-fade-in rounded-xl border bg-card p-8 text-center shadow-sm">
+      <p className="text-sm font-medium uppercase tracking-[0.14em] text-muted-foreground">
+        {PLACES[result.place - 1]} place{result.newBest && result.previousBest > 0 ? ' · new personal best' : ''}
+      </p>
+      <p className="mt-2 font-book text-6xl font-semibold tabular-nums text-primary">
+        {Math.round(result.wpm)}
+        <span className="ml-2 text-2xl font-normal text-muted-foreground">wpm</span>
+      </p>
+      <p className="mt-3 text-muted-foreground tabular-nums">
+        {result.accuracy.toFixed(1)}% accuracy · {words} words in {result.seconds.toFixed(1)}s
+        {result.previousBest > 0 && !result.newBest && <> · best {result.previousBest} wpm</>}
+      </p>
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        <Button onClick={onNext}>
+          Next passage <ArrowRight className="h-4 w-4" />
+        </Button>
+        <Button variant="outline" onClick={onAgain}>
+          <RotateCcw className="h-4 w-4" /> Race this one again
+        </Button>
+        <Button variant="ghost" asChild>
+          <Link href={`/type/${passage.bookId}`}>
+            <BookOpen className="h-4 w-4" /> Keep reading {passage.title.length > 30 ? 'the book' : passage.title}
+          </Link>
+        </Button>
+      </div>
+      <p className="mt-4 text-xs text-muted-foreground">
+        <kbd className="kbd">Enter</kbd> next passage · <kbd className="kbd">Esc</kbd> race again
+      </p>
+    </div>
+  )
+}

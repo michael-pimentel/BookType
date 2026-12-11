@@ -3,7 +3,9 @@ import { notFound } from 'next/navigation'
 import { getServerUser } from '@/lib/supabase-server'
 import TypingClient from './TypingClient'
 import { UUID_RE } from '@/lib/api'
-import type { Chapter } from '@/lib/chapters'
+import { firstChapter, type Chapter } from '@/lib/chapters'
+import { cookies } from 'next/headers'
+import { GUEST_COOKIE, parseGuestPositions } from '@/lib/guestProgress'
 
 interface Props {
   params: Promise<{ bookId: string }>
@@ -48,7 +50,19 @@ export default async function TypingPage({ params }: Props) {
         .maybeSingle()
     : { data: null }
 
-  const position = Math.min(progress?.position ?? 0, book.char_count)
+  const chapters = Array.isArray(book.chapters) ? (book.chapters as Chapter[]) : []
+  // First visit: pick up where they got to as a guest, else skip the title
+  // page and contents and start at Chapter 1. For a signed-in reader the
+  // position is only written once they start typing (pendingStart).
+  const guestPos = parseGuestPositions((await cookies()).get(GUEST_COOKIE)?.value)[bookId]
+  const freshStart = guestPos ?? firstChapter(chapters, book.char_count)?.p ?? 0
+  let position: number
+  let pendingStart = false
+  if (progress) position = Math.min(progress.position, book.char_count)
+  else if (user) {
+    position = freshStart < book.char_count ? freshStart : 0
+    pendingStart = position > 0
+  } else position = Math.min(freshStart, book.char_count)
   const offset = Math.max(0, position - LOOK_BEHIND)
   const { data: chunk, error } = await supabase.rpc('get_book_chunk', {
     p_book_id: bookId,
@@ -61,7 +75,7 @@ export default async function TypingPage({ params }: Props) {
 
   return (
     <TypingClient
-      chapters={Array.isArray(book.chapters) ? (book.chapters as Chapter[]) : []}
+      chapters={chapters}
       key={`${bookId}:${position}`}
       book={{ id: book.id, title: book.title, author: book.author, charCount: book.char_count }}
       initialText={chunk}
@@ -70,6 +84,7 @@ export default async function TypingPage({ params }: Props) {
       completedBefore={progress?.completed ?? false}
       timesCompleted={progress?.times_completed ?? 0}
       isGuest={!user}
+      pendingStart={pendingStart}
     />
   )
 }

@@ -180,7 +180,7 @@ export default function LibraryClient({ signedIn, initialBooks, totalCount, shel
                 </Button>
               ) : (
                 <Button asChild>
-                  <Link href="/login?mode=signup&next=/library">Sign up to save progress</Link>
+                  <Link href="/login?mode=signup&next=/library">Sign up free</Link>
                 </Button>
               )}
             </div>

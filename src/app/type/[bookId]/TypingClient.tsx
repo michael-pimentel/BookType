@@ -17,9 +17,12 @@ import {
 } from '@/components/ui/alert-dialog'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -30,10 +33,11 @@ import { useReadAloud } from '@/hooks/useReadAloud'
 import { supabase } from '@/lib/supabase'
 import { formatDuration, formatNumber } from '@/lib/text'
 import { useToast } from '@/hooks/use-toast'
+import { clearGuestPosition, saveGuestPosition } from '@/lib/guestProgress'
 import { cn } from '@/lib/utils'
 import {
-  AlertTriangle, ArrowLeft, CaseSensitive, Check, CheckCircle2, ChevronDown, Cloud, CloudOff, FastForward, ListOrdered,
-  Loader2, Minus, Plus, RotateCcw, Type, Trophy, Volume2, VolumeX, X,
+  AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Cloud, CloudOff, FastForward, HardDrive, ListOrdered,
+  Loader2, Minus, Plus, RotateCcw, Settings2, Trophy, Volume2, VolumeX, X,
 } from 'lucide-react'
 
 interface Props {
@@ -45,6 +49,8 @@ interface Props {
   completedBefore: boolean
   timesCompleted: number
   isGuest: boolean
+  /** Signed in, first visit: write the starting position once they type. */
+  pendingStart: boolean
 }
 
 // Rendering window: only a few thousand characters around the caret are in
@@ -89,7 +95,7 @@ function readPrefs(): Prefs {
 }
 
 export default function TypingClient({
-  book, chapters, initialText, offset, position, completedBefore, timesCompleted, isGuest,
+  book, chapters, initialText, offset, position, completedBefore, timesCompleted, isGuest, pendingStart,
 }: Props) {
   const router = useRouter()
   const { toast } = useToast()
@@ -109,6 +115,9 @@ export default function TypingClient({
   const [prefs, setPrefs] = useState<Prefs>({ font: 'book', size: 1, ignoreCase: false, readAloud: false, rate: 1, voiceURI: '' })
   const [jumping, setJumping] = useState(false)
   const [frontMatterDismissed, setFrontMatterDismissed] = useState(false)
+  const [startReady, setStartReady] = useState(!pendingStart)
+  const startRequested = useRef(!pendingStart)
+  const guestSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -165,7 +174,7 @@ export default function TypingClient({
   }, [book.id])
 
   const { status: syncStatus, schedule, flush, resetSession } = useSessionSync({
-    enabled: !isGuest,
+    enabled: !isGuest && startReady,
     getPayload,
     onConflict: () => setConflict(true),
   })
@@ -211,11 +220,51 @@ export default function TypingClient({
     rerender()
     schedule()
     void maybeLoadMore()
+    if (isGuest) {
+      // Remember a guest's place on this device (see lib/guestProgress)
+      if (!guestSaveTimer.current) {
+        guestSaveTimer.current = setTimeout(() => {
+          guestSaveTimer.current = null
+          saveGuestPosition(book.id, engineRef.current.verified)
+        }, 1000)
+      }
+    } else if (!startRequested.current) {
+      // First keystrokes in a book: record where they started, then sync
+      startRequested.current = true
+      void supabase
+        .rpc('set_book_position', { p_book_id: book.id, p_position: e.startPos })
+        .then(({ error }) => {
+          if (error) setConflict(true)
+          else {
+            clearGuestPosition(book.id)
+            setStartReady(true)
+          }
+        })
+    }
     if (e.finished) {
       setJustFinished(true)
       void flush()
     }
-  }, [rerender, schedule, flush, maybeLoadMore])
+  }, [rerender, schedule, flush, maybeLoadMore, isGuest, book.id])
+
+  // Sync whatever was typed while the starting position was being saved
+  useEffect(() => {
+    if (startReady && pendingStart) schedule()
+  }, [startReady, pendingStart, schedule])
+
+  // Save a guest's place when they leave
+  useEffect(() => {
+    if (!isGuest) return
+    const save = () => {
+      const e = engineRef.current
+      if (e.keystrokes > 0 || e.verified > 0) saveGuestPosition(book.id, e.verified)
+    }
+    window.addEventListener('pagehide', save)
+    return () => {
+      window.removeEventListener('pagehide', save)
+      save()
+    }
+  }, [isGuest, book.id])
 
   const rotateIfStale = useCallback(
     (now: number) => {
@@ -337,8 +386,11 @@ export default function TypingClient({
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (document.activeElement === textareaRef.current) return
-      const tag = (document.activeElement as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'A') return
+      const active = document.activeElement as HTMLElement | null
+      const tag = active?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || active?.closest('[role="menu"],[role="dialog"]')) return
+      // Space/Enter on a focused button or link should press it
+      if ((tag === 'BUTTON' || tag === 'A') && (ev.key === ' ' || ev.key === 'Enter')) return
       if (ev.key.length === 1 && !ev.metaKey && !ev.ctrlKey && !ev.altKey) textareaRef.current?.focus()
     }
     window.addEventListener('keydown', onKey)
@@ -368,6 +420,7 @@ export default function TypingClient({
       } else {
         const { data } = await supabase.rpc('get_book_chunk', { p_book_id: book.id, p_from: 0, p_length: CHUNK })
         engineRef.current = newEngine(typeof data === 'string' ? data : '', 0, book.charCount, 0, prefs.ignoreCase)
+        saveGuestPosition(book.id, 0)
         sessionIdRef.current = crypto.randomUUID()
         setJustFinished(false)
         rerender()
@@ -400,6 +453,7 @@ export default function TypingClient({
       const { data, error } = await supabase.rpc('get_book_chunk', { p_book_id: book.id, p_from: from, p_length: pos - from + CHUNK })
       if (error || typeof data !== 'string') throw error ?? new Error('no text')
       engineRef.current = newEngine(data, from, book.charCount, pos, prefs.ignoreCase)
+      saveGuestPosition(book.id, pos)
       sessionIdRef.current = crypto.randomUUID()
       setJustFinished(false)
       rerender()
@@ -425,6 +479,8 @@ export default function TypingClient({
   }, [cursor, engine])
   const windowEnd = Math.min(engine.loadedEnd, windowStart + WINDOW)
 
+  // Started at Chapter 1: show the skipped front matter as untyped
+  const muteBefore = storyStart && engine.startPos === storyStart.p ? storyStart.p : 0
   const nodes = useMemo(() => {
     const out: React.ReactNode[] = []
     const e = engine
@@ -454,7 +510,9 @@ export default function TypingClient({
 
     for (let p = windowStart; p < Math.min(cursor, windowEnd); p++) {
       const ch = e.charAt(p) ?? ''
-      if (e.isWrong(p)) {
+      if (p < muteBefore) {
+        push(ch, 'todo') // the title page and contents they skipped
+      } else if (e.isWrong(p)) {
         push(ch, 'wrong')
       } else if (e.isSkipped(p)) {
         push(ch, 'skipped')
@@ -478,7 +536,7 @@ export default function TypingClient({
     return out
     // engine is mutable; cursor/version changes drive this
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, cursor, windowStart, windowEnd, idle, engine.blocked, engine.keystrokes])
+  }, [engine, cursor, windowStart, windowEnd, idle, engine.blocked, engine.keystrokes, muteBefore])
 
   // Keep the caret comfortably in view
   useLayoutEffect(() => {
@@ -510,6 +568,19 @@ export default function TypingClient({
   const chapter = chapterIdx >= 0 ? chapters[chapterIdx] : null
   const chapterEnd = chapterIdx + 1 < chapters.length ? chapters[chapterIdx + 1].p : book.charCount
   const chapterWordsLeft = chapter ? Math.max(0, Math.round((chapterEnd - engine.verified) / 5)) : 0
+  // A small "chapter done" moment when typing (not jumping) into the next one
+  const prevChapter = useRef(chapterIdx)
+  useEffect(() => {
+    const prev = prevChapter.current
+    prevChapter.current = chapterIdx
+    if (chapterIdx !== prev + 1 || prev < 0 || engineRef.current.keystrokes === 0) return
+    const wpm = engineRef.current.stats().wpm
+    toast({
+      title: `Finished ${chapters[prev].t.split(' · ')[0].slice(0, 60)}`,
+      description: `On to ${chapters[chapterIdx].t.split(' · ')[0].slice(0, 60)}.${wpm ? ` You're averaging ${Math.round(wpm)} WPM.` : ''}`,
+    })
+  }, [chapterIdx, chapters, toast])
+
   const showFrontMatter =
     !!storyStart && !frontMatterDismissed && engine.verified < storyStart.p && showText && !conflict
 
@@ -530,7 +601,7 @@ export default function TypingClient({
           </div>
           <div className="flex flex-wrap items-center gap-1">
             {chapters.length > 0 && (
-              <ChapterMenu chapters={chapters} current={chapterIdx} total={book.charCount} disabled={jumping} onPick={jumpTo} />
+              <ChapterMenu chapters={chapters} current={chapterIdx} total={book.charCount} disabled={jumping} onPick={jumpTo} onClosed={focusInput} />
             )}
             {voice.supported && (
               <div className={cn('flex items-center rounded-md', prefs.readAloud && 'bg-secondary')}>
@@ -572,38 +643,15 @@ export default function TypingClient({
                 )}
               </div>
             )}
-            <Button
-              variant={prefs.ignoreCase ? 'secondary' : 'ghost'} size="sm"
-              title={prefs.ignoreCase ? 'Capital letters are optional (click to require them)' : 'Make capital letters optional'}
-              aria-pressed={prefs.ignoreCase}
-              onClick={() => updatePrefs({ ignoreCase: !prefs.ignoreCase })}
-            >
-              <CaseSensitive className="h-4 w-4" /> {prefs.ignoreCase ? 'Caps optional' : 'Caps on'}
-            </Button>
-            <Button
-              variant="ghost" size="sm" title="Switch font"
-              onClick={() => updatePrefs({ font: prefs.font === 'book' ? 'mono' : 'book' })}
-            >
-              <Type className="h-4 w-4" /> {prefs.font === 'book' ? 'Serif' : 'Mono'}
-            </Button>
-            <Button variant="ghost" size="icon" title="Smaller text" disabled={prefs.size === 0}
-              onClick={() => updatePrefs({ size: prefs.size - 1 })}><Minus className="h-4 w-4" /></Button>
-            <Button variant="ghost" size="icon" title="Larger text" disabled={prefs.size === SIZES.length - 1}
-              onClick={() => updatePrefs({ size: prefs.size + 1 })}><Plus className="h-4 w-4" /></Button>
-            <Button variant="ghost" size="sm" onClick={() => setConfirmRestart(true)} disabled={engine.verified === 0 && engine.keystrokes === 0}>
-              <RotateCcw className="h-4 w-4" /> Restart
-            </Button>
+            <SettingsMenu
+              prefs={prefs}
+              onChange={updatePrefs}
+              canRestart={engine.verified > 0 || engine.keystrokes > 0}
+              onRestart={() => setConfirmRestart(true)}
+              onClosed={focusInput}
+            />
           </div>
         </div>
-
-        {isGuest && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300/60 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
-            <span>You&apos;re typing as a guest, so your progress and stats won&apos;t be saved.</span>
-            <Button asChild size="sm">
-              <Link href={`/login?mode=signup&next=${encodeURIComponent(`/type/${book.id}`)}`}>Sign up free to save</Link>
-            </Button>
-          </div>
-        )}
 
         {conflict && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -631,34 +679,36 @@ export default function TypingClient({
           </div>
         )}
 
-        {/* Stats bar */}
-        <div className="mb-4 grid grid-cols-3 gap-3 sm:grid-cols-6">
-          <Stat label="WPM" value={stats.wpm === null ? '–' : Math.round(stats.wpm)} hint="Net words per minute this session" accent />
-          <Stat label="Recent" value={stats.recentWpm === null ? '–' : Math.round(stats.recentWpm)} hint="Speed over the last ~10 seconds of typing" />
-          <Stat label="Accuracy" value={stats.accuracy === null ? '–' : `${stats.accuracy.toFixed(1)}%`} hint="Correct keystrokes ÷ all keystrokes (fixed mistakes still count)" />
-          <Stat label="Mistakes" value={stats.errors} hint="Wrong keys pressed this session" />
-          <Stat label="Time" value={formatDuration(stats.activeMs)} hint="Active typing time (pauses over 3s aren't counted)" />
-          <Stat label="Words" value={formatNumber(Math.round(stats.charsTyped / 5))} hint="Words typed this session (5 characters = 1 word)" />
-        </div>
-
-        {/* Progress */}
-        <div className="mb-4">
-          <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
-            <span>
-              {chapter && (
-                <span className="mr-1 font-medium text-foreground">
-                  {chapter.t.length > 40 ? `${chapter.t.slice(0, 40)}…` : chapter.t} · {formatNumber(chapterWordsLeft)} words to the next chapter ·
-                </span>
-              )}
-              {pct.toFixed(pct < 10 ? 2 : 1)}% of the book
-              {etaMs !== null && remainingWords > 0 && <> · ~{formatDuration(etaMs)} left at this pace</>}
+        {/* Stats and progress */}
+        <div className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+          <div className="flex items-baseline gap-x-5 gap-y-1 tabular-nums">
+            <span title={`Net words per minute this session${stats.recentWpm !== null ? ` · ${Math.round(stats.recentWpm)} over the last few seconds` : ''}`}>
+              <span className="text-3xl font-semibold text-primary">{stats.wpm === null ? '–' : Math.round(stats.wpm)}</span>
+              <span className="ml-1 text-sm text-muted-foreground">wpm</span>
             </span>
-            <SaveIndicator status={isGuest ? 'idle' : syncStatus} guest={isGuest} />
+            <Stat value={stats.accuracy === null ? '–' : `${stats.accuracy.toFixed(1)}%`} label="accuracy" hint="Correct keystrokes ÷ all keystrokes (fixed mistakes still count)" />
+            <Stat value={formatDuration(stats.activeMs)} label="" hint="Active typing time (pauses over 3s aren't counted)" />
+            <Stat value={formatNumber(Math.round(stats.charsTyped / 5))} label="words" hint="Words typed this session (5 characters = 1 word)" />
+            {stats.errors > 0 && <Stat value={stats.errors} label={stats.errors === 1 ? 'mistake' : 'mistakes'} hint="Wrong keys pressed this session" />}
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-            <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.min(pct, 100)}%` }} />
+          <div className="text-right text-xs text-muted-foreground">
+            <SaveIndicator status={syncStatus} guest={isGuest} bookId={book.id} />
           </div>
         </div>
+        <div className="mb-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.min(pct, 100)}%` }} />
+        </div>
+        <p className="mb-4 truncate text-xs text-muted-foreground">
+          {chapter && (
+            <span className="text-foreground">
+              {chapter.t.length > 48 ? `${chapter.t.slice(0, 48)}…` : chapter.t}
+            </span>
+          )}
+          {chapter && chapterWordsLeft > 0 && <> · {formatNumber(chapterWordsLeft)} words left in this chapter</>}
+          {chapter ? ' · ' : ''}
+          {pct.toFixed(pct < 10 ? 2 : 1)}% of the book
+          {etaMs !== null && remainingWords > 0 && <> · about {formatDuration(etaMs)} to the end at this pace</>}
+        </p>
 
         {/* Text */}
         {!showText ? (
@@ -710,7 +760,7 @@ export default function TypingClient({
                 onClick={focusInput}
                 className="absolute inset-0 flex items-center justify-center rounded-2xl bg-background/70 text-base font-medium text-foreground/80 backdrop-blur-[2px]"
               >
-                {engine.keystrokes === 0 && engine.verified === 0 ? 'Click here and start typing' : 'Paused. Click or press any key to continue'}
+                {engine.keystrokes === 0 ? 'Click here and start typing' : 'Paused. Click or press any key to continue'}
               </button>
             )}
             {focused && engine.cursor - engine.verified >= 3 && (
@@ -723,8 +773,8 @@ export default function TypingClient({
             )}
             <p className="mt-3 text-center text-xs text-muted-foreground">
               <kbd className="kbd">Tab</kbd> skips a word · <kbd className="kbd">Enter</kbd> or <kbd className="kbd">Space</kbd> at{' '}
-              <span className="font-mono">↵</span> · <kbd className="kbd">Backspace</kbd> fixes mistakes ·{' '}
-              <kbd className="kbd">Ctrl/⌥ + Backspace</kbd> deletes a word · accents and curly quotes match their plain keys
+              <span className="font-mono">↵</span> · <kbd className="kbd">Backspace</kbd> fixes mistakes · accents and curly quotes
+              match their plain keys
             </p>
           </div>
         )}
@@ -751,9 +801,9 @@ export default function TypingClient({
 }
 
 function ChapterMenu({
-  chapters, current, total, disabled, onPick,
+  chapters, current, total, disabled, onPick, onClosed,
 }: {
-  chapters: Chapter[]; current: number; total: number; disabled: boolean; onPick: (pos: number) => void
+  chapters: Chapter[]; current: number; total: number; disabled: boolean; onPick: (pos: number) => void; onClosed: () => void
 }) {
   return (
     <DropdownMenu>
@@ -762,11 +812,24 @@ function ChapterMenu({
           <ListOrdered className="h-4 w-4" /> Chapters <ChevronDown className="h-3 w-3 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-h-[60vh] w-80 overflow-y-auto">
+      <DropdownMenuContent
+        align="end"
+        className="max-h-[60vh] w-80 overflow-y-auto"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault()
+          onClosed()
+        }}
+      >
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
           Jump to a chapter. Your stats only count what you type.
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {chapters[0]?.p > 0 && (
+          <DropdownMenuItem onSelect={() => onPick(0)} className="flex items-start gap-2">
+            <Check className={cn('mt-0.5 h-4 w-4 shrink-0 text-primary', current < 0 ? 'opacity-100' : 'opacity-0')} />
+            <span className="text-sm">Title page and contents</span>
+          </DropdownMenuItem>
+        )}
         {chapters.map((c, i) => {
           const end = i + 1 < chapters.length ? chapters[i + 1].p : total
           const words = Math.round((end - c.p) / 5)
@@ -785,33 +848,92 @@ function ChapterMenu({
   )
 }
 
-function Stat({ label, value, hint, accent }: { label: string; value: React.ReactNode; hint: string; accent?: boolean }) {
+function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint: string }) {
   return (
-    <div className="rounded-xl border bg-card px-3 py-2.5 text-center shadow-sm" title={hint}>
-      <div className={cn('text-xl font-semibold tabular-nums sm:text-2xl', accent ? 'text-primary' : 'text-foreground')}>{value}</div>
-      <div className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
-    </div>
+    <span title={hint} className="text-sm">
+      <span className="font-semibold text-foreground">{value}</span>
+      {label && <span className="ml-1 text-muted-foreground">{label}</span>}
+    </span>
   )
 }
 
-function SaveIndicator({ status, guest }: { status: SyncStatus; guest: boolean }) {
-  if (guest) return <span>Not saved (guest)</span>
+function SaveIndicator({ status, guest, bookId }: { status: SyncStatus; guest: boolean; bookId: string }) {
+  if (guest) {
+    return (
+      <span className="flex items-center justify-end gap-1">
+        <HardDrive className="h-3 w-3" /> Saved on this device ·{' '}
+        <Link href={`/login?mode=signup&next=${encodeURIComponent(`/type/${bookId}`)}`} className="font-medium text-primary underline-offset-2 hover:underline">
+          sign up to keep it
+        </Link>
+      </span>
+    )
+  }
   switch (status) {
     case 'saving':
-      return <span className="flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Saving</span>
+      return <span className="flex items-center justify-end gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Saving</span>
     case 'pending':
-      return <span className="flex items-center gap-1"><Cloud className="h-3 w-3" /> Unsaved changes</span>
+      return <span className="flex items-center justify-end gap-1"><Cloud className="h-3 w-3" /> Unsaved changes</span>
     case 'saved':
-      return <span className="flex items-center gap-1 text-primary"><Cloud className="h-3 w-3" /> Saved</span>
+      return <span className="flex items-center justify-end gap-1 text-primary"><Cloud className="h-3 w-3" /> Saved</span>
     case 'offline':
-      return <span className="flex items-center gap-1 text-amber-700 dark:text-amber-400"><CloudOff className="h-3 w-3" /> Offline, will retry</span>
+      return <span className="flex items-center justify-end gap-1 text-amber-700 dark:text-amber-400"><CloudOff className="h-3 w-3" /> Offline, will retry</span>
     case 'error':
-      return <span className="flex items-center gap-1 text-destructive"><CloudOff className="h-3 w-3" /> Couldn&apos;t save</span>
+      return <span className="flex items-center justify-end gap-1 text-destructive"><CloudOff className="h-3 w-3" /> Couldn&apos;t save</span>
     case 'conflict':
       return <span className="text-destructive">Out of date</span>
     default:
-      return <span className="flex items-center gap-1"><Cloud className="h-3 w-3" /> Progress saves automatically</span>
+      return <span className="flex items-center justify-end gap-1"><Cloud className="h-3 w-3" /> Saves as you type</span>
   }
+}
+
+function SettingsMenu({
+  prefs, onChange, canRestart, onRestart, onClosed,
+}: {
+  prefs: Prefs; onChange: (p: Partial<Prefs>) => void; canRestart: boolean; onRestart: () => void; onClosed: () => void
+}) {
+  const keepOpen = (e: Event) => e.preventDefault()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm">
+          <Settings2 className="h-4 w-4" /> Settings <ChevronDown className="h-3 w-3 opacity-60" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="w-64"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault()
+          onClosed()
+        }}
+      >
+        <DropdownMenuCheckboxItem checked={prefs.ignoreCase} onSelect={keepOpen} onCheckedChange={(v) => onChange({ ignoreCase: v === true })}>
+          Capital letters optional
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Font</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={prefs.font} onValueChange={(v) => onChange({ font: v === 'mono' ? 'mono' : 'book' })}>
+          <DropdownMenuRadioItem value="book" onSelect={keepOpen} className="font-book">Book (serif)</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="mono" onSelect={keepOpen} className="font-mono">Monospace</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <div className="flex items-center justify-between px-2 py-1 text-sm">
+          <span>Text size</span>
+          <span className="flex items-center gap-1">
+            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Smaller text" disabled={prefs.size === 0}
+              onClick={() => onChange({ size: prefs.size - 1 })}><Minus className="h-3.5 w-3.5" /></Button>
+            <span className="w-4 text-center tabular-nums text-muted-foreground">{prefs.size + 1}</span>
+            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Larger text" disabled={prefs.size === SIZES.length - 1}
+              onClick={() => onChange({ size: prefs.size + 1 })}><Plus className="h-3.5 w-3.5" /></Button>
+          </span>
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={!canRestart} onSelect={onRestart}>
+          <RotateCcw className="h-4 w-4" /> Start the book over
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }
 
 function CompletionCard({
@@ -840,6 +962,12 @@ function CompletionCard({
           )}
           <Button variant="outline" onClick={onAgain}><RotateCcw className="h-4 w-4" /> Type it again</Button>
         </div>
+        {isGuest && (
+          <p className="mt-6 text-sm text-muted-foreground">
+            <Link href="/login?mode=signup" className="font-medium text-primary hover:underline">Make a free account</Link> to
+            keep your stats and show up on the leaderboard.
+          </p>
+        )}
       </CardContent>
     </Card>
   )

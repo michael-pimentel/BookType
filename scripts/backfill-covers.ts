@@ -3,9 +3,10 @@
 // only books still missing something are touched.
 //
 //   npm run backfill:covers
+//   SKIP_GUTENDEX=1 npm run backfill:covers   (when gutendex.com is down)
 
 import { createClient } from '@supabase/supabase-js'
-import { cleanSummary, gutenbergCoverUrl, storeCover } from '../src/lib/covers'
+import { cleanSummary, gutenbergCoverUrl, openLibraryDescription, storeCover } from '../src/lib/covers'
 import { genresFromSubjects } from '../src/lib/genres'
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -16,6 +17,7 @@ const db = createClient(url, key, { auth: { persistSession: false } })
 interface Row {
   id: string
   title: string
+  author: string
   gutenberg_id: number
   cover_url: string | null
   description: string | null
@@ -38,7 +40,7 @@ async function todo(): Promise<Row[]> {
   for (let from = 0; ; from += 500) {
     const { data, error } = await db
       .from('books')
-      .select('id, title, gutenberg_id, cover_url, description, genres, downloads')
+      .select('id, title, author, gutenberg_id, cover_url, description, genres, downloads')
       .not('gutenberg_id', 'is', null)
       .order('id')
       .range(from, from + 499)
@@ -86,7 +88,9 @@ async function main() {
 
   // 2. Blurbs, genres and popularity from Gutendex (often slow; re-run to fill gaps)
   let blurbs = 0
-  const needMeta = books.filter((b) => !b.description || b.genres.length === 0 || b.downloads === 0)
+  const needMeta = process.env.SKIP_GUTENDEX
+    ? []
+    : books.filter((b) => !b.description || b.genres.length === 0 || b.downloads === 0)
   for (let i = 0; i < needMeta.length; i += 16) {
     const batch = needMeta.slice(i, i + 16)
     const meta = await gutendex(batch.map((b) => b.gutenberg_id))
@@ -101,9 +105,27 @@ async function main() {
       if (!Object.keys(update).length) continue
       const { error } = await db.from('books').update(update).eq('id', b.id)
       if (error) console.log(`\n  ${b.title}: ${error.message}`)
-      else if (update.description) blurbs++
+      else if (update.description) {
+        blurbs++
+        b.description = update.description as string
+      }
     }
     process.stdout.write(`\r  details ${Math.min(i + 16, needMeta.length)}/${needMeta.length} (${blurbs} blurbs)`)
+  }
+  console.log()
+
+  // 3. Blurbs Gutendex doesn't have, from Open Library
+  let ol = 0
+  const needBlurb = books.filter((b) => !b.description)
+  for (const [i, b] of needBlurb.entries()) {
+    const blurb = await openLibraryDescription(b.title, b.author)
+    if (blurb) {
+      const { error } = await db.from('books').update({ description: blurb }).eq('id', b.id)
+      if (error) console.log(`\n  ${b.title}: ${error.message}`)
+      else ol++
+    }
+    process.stdout.write(`\r  open library ${i + 1}/${needBlurb.length} (${ol} blurbs)`)
+    await sleep(350) // Open Library asks for gentle clients
   }
   console.log('\ndone')
 }

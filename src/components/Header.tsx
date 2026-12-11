@@ -16,10 +16,11 @@ import { useAuth } from '@/contexts/AuthContext'
 import { UserAvatar } from '@/components/UserAvatar'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { cn } from '@/lib/utils'
-import { BookOpen, Library, Users, Trophy, User, Settings, LogOut, Menu, X } from 'lucide-react'
+import { BookOpen, Flag, Library, Users, Trophy, User, Settings, LogOut, Menu, X } from 'lucide-react'
 
 const NAV = [
   { href: '/library', label: 'Library', icon: Library },
+  { href: '/race', label: 'Race', icon: Flag },
   { href: '/leaderboard', label: 'Leaderboard', icon: Trophy },
   { href: '/friends', label: 'Friends', icon: Users },
 ]
