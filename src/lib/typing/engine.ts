@@ -6,12 +6,13 @@
 //   * `startPos` is where this session began. Everything before it was typed
 //     correctly in an earlier session and cannot be backspaced over.
 //   * `buffer` holds what was typed since `startPos`. A typed character can be
-//     wrong; you fix it with Backspace.
-//   * `verified` = startPos + length of the correct prefix of the buffer.
-//     This is the position that gets saved — progress never includes
-//     uncorrected mistakes.
-//   * You can't get more than MAX_ERROR_RUN characters past an uncorrected
-//     mistake, so you never type a whole paragraph out of sync.
+//     wrong. Mistakes stand: the caret moves on and you never have to go
+//     back (Backspace can still fix one if you want to).
+//   * `verified` = the caret position, mistakes included. This is the
+//     position that gets saved.
+//   * Words stay in step: Space in the middle of a word jumps to the next
+//     word and marks the letters you missed as wrong, and an extra letter
+//     where a space belongs is a mistake that doesn't move the caret.
 //   * Tab skips the rest of the current word (and the space after it).
 //     Skipped characters advance your position but count as neither typed
 //     characters nor keystrokes, so they never inflate WPM or accuracy.
@@ -32,7 +33,8 @@
 //   * accuracy            correct / keystrokes
 //   * active time         time between keystrokes, each gap capped at
 //                         MAX_GAP_MS so walking away doesn't count
-//   * net WPM             (verified - startPos - skipped) / 5 / active minutes
+//   * net WPM             characters typed right / 5 / active minutes
+//                         (skips and mistakes left in don't count)
 //   * recent WPM          correct keystrokes in the last ~10 s of active
 //                         time / 5 / that window
 // ============================================================================
@@ -45,12 +47,13 @@ const LIGATURE_SECOND: Record<string, string> = { 'æ': 'e', 'Æ': 'e', 'œ': 'e
 /** Book characters you never have to type */
 const OPTIONAL = new Set(['_'])
 const LETTER = /\p{L}/u
+/** Stands in the buffer for a letter that was jumped over with Space */
+const MISSED = '\u0000'
 
 /** Longest run a single Tab will skip, so it can't jump over a whole paragraph */
 export const MAX_SKIP = 40
 
 export const MAX_GAP_MS = 3000
-export const MAX_ERROR_RUN = 8
 export const ROLLING_WINDOW_MS = 10_000
 
 export type InsertResult = 'ok' | 'blocked' | 'end' | 'need-text'
@@ -96,7 +99,6 @@ export class TypingEngine {
   private tagFlags: boolean[] = []
   private skippedCount = 0
   private _ignoreCase: boolean
-  private firstError = -1 // index into buffer, -1 = none
   private wrongCount = 0
   /** Second letter of a ligature just typed as its first letter ("e" after "a" for æ) */
   private ligatureTail: string | null = null
@@ -136,14 +138,8 @@ export class TypingEngine {
   set ignoreCase(v: boolean) {
     if (v === this._ignoreCase) return
     this._ignoreCase = v
-    this.firstError = -1
     this.wrongCount = 0
-    for (let i = 0; i < this.buffer.length; i++) {
-      if (this.isWrong(this.startPos + i)) {
-        this.wrongCount++
-        if (this.firstError === -1) this.firstError = i
-      }
-    }
+    for (let i = 0; i < this.buffer.length; i++) if (this.isWrong(this.startPos + i)) this.wrongCount++
   }
 
   private matches(typed: string, expected: string, pos: number): boolean {
@@ -200,16 +196,18 @@ export class TypingEngine {
     return this.startPos + this.buffer.length
   }
 
+  /** Saved position: the caret, since mistakes stand */
   get verified(): number {
-    return this.startPos + (this.firstError === -1 ? this.buffer.length : this.firstError)
+    return this.cursor
   }
 
   get finished(): boolean {
     return this.verified >= this.total
   }
 
+  /** Never: mistakes don't stop you (kept so callers needn't change) */
   get blocked(): boolean {
-    return this.firstError !== -1 && this.buffer.length - this.firstError >= MAX_ERROR_RUN
+    return false
   }
 
   /** True if the character typed at `pos` (inside this session) was wrong */
@@ -238,9 +236,9 @@ export class TypingEngine {
 
   // ---- input --------------------------------------------------------------
 
-  /** Step over editorial tags at the caret (only while there's no mistake) */
+  /** Step over editorial tags at the caret */
   private skipTags() {
-    while (this.firstError === -1 && this.cursor < this.total) {
+    while (this.cursor < this.total) {
       const i = this.cursor - this.offset
       const n = tagLengthAt(this.text, i, this.charAt(this.cursor - 1))
       // Only when the whole tag is loaded (it ends before the loaded text does)
@@ -269,7 +267,6 @@ export class TypingEngine {
 
   insert(ch: string, now: number): InsertResult {
     if (this.cursor >= this.total) return 'end'
-    if (this.blocked) return 'blocked'
     this.skipTags()
     if (this.cursor >= this.total) return 'end'
     let expected = this.charAt(this.cursor)
@@ -285,8 +282,8 @@ export class TypingEngine {
       return 'ok'
     }
 
-    // Step over _italic_ markers the user didn't type (only while on track)
-    while (OPTIONAL.has(expected) && ch !== expected && this.firstError === -1) {
+    // Step over _italic_ markers the user didn't type
+    while (OPTIONAL.has(expected) && ch !== expected) {
       this.buffer.push(expected)
       this.skipFlags.push(true)
       this.tagFlags.push(false)
@@ -297,8 +294,44 @@ export class TypingEngine {
       }
     }
 
+    const typedSpace = /\s/.test(ch)
+    const expectSpace = /\s/.test(expected)
+
+    // An extra letter where a space belongs: a mistake, but the caret stays
+    // at the space so the next word lines up
+    if (expectSpace && !typedSpace) {
+      this.tick(now)
+      this.keystrokes++
+      this.miss(expected)
+      return 'ok'
+    }
+
+    // Space in the middle of a word: the rest of the word was missed. Mark it
+    // wrong and land after the space, so the next word lines up.
+    if (typedSpace && !expectSpace) {
+      const gap = this.wordRest(this.cursor)
+      if (gap > 0) {
+        this.tick(now)
+        this.keystrokes++
+        this.miss(expected)
+        for (let k = 0; k < gap; k++) {
+          this.buffer.push(MISSED)
+          this.skipFlags.push(false)
+          this.tagFlags.push(false)
+          this.wrongCount++
+        }
+        // ...and the space itself (unless that was the end of the book)
+        if (this.cursor < this.total) {
+          this.buffer.push(this.charAt(this.cursor)!)
+          this.skipFlags.push(false)
+          this.tagFlags.push(false)
+        }
+        this.skipTags()
+        return 'ok'
+      }
+    }
+
     this.tick(now)
-    const idx = this.buffer.length
     this.buffer.push(ch)
     this.skipFlags.push(false)
     this.tagFlags.push(false)
@@ -318,9 +351,30 @@ export class TypingEngine {
       this.errors++
       this.combo = 0
       this.wrongCount++
-      if (this.firstError === -1) this.firstError = idx
+      this.skipTags()
     }
     return 'ok'
+  }
+
+  /** A wrong key: counts as a mistake and breaks the combo */
+  private miss(expected: string) {
+    this.errors++
+    this.combo = 0
+    this.countKey(expected, false)
+  }
+
+  /**
+   * Letters from `pos` to the end of the word, if the whitespace after it is
+   * loaded and close (a long run with no space isn't treated as a word).
+   */
+  private wordRest(pos: number): number {
+    for (let n = 0; n <= MAX_SKIP; n++) {
+      if (pos + n >= this.total) return n // the book's last word
+      const c = this.charAt(pos + n)
+      if (c === undefined) return 0
+      if (/\s/.test(c)) return n
+    }
+    return 0
   }
 
   private countKey(expected: string, ok: boolean) {
@@ -358,7 +412,6 @@ export class TypingEngine {
     this.buffer.pop()
     this.skipFlags.pop()
     this.tagFlags.pop()
-    if (this.firstError === idx) this.firstError = -1
   }
 
   /** Ctrl/Alt+Backspace: delete back to the start of the current word */
@@ -375,19 +428,10 @@ export class TypingEngine {
 
   /**
    * Tab: skip the rest of the current word and the space after it.
-   * Mistakes in the current word are thrown away first; a mistake in an
-   * earlier word has to be fixed before you can skip.
-   * Returns 'ok', 'blocked' (earlier mistake), 'end' or 'need-text'.
+   * Returns 'ok', 'end' or 'need-text'.
    */
   skipWord(now: number): InsertResult {
     if (this.cursor >= this.total) return 'end'
-    // Drop what was typed of the current word if it contains a mistake
-    if (this.firstError !== -1) {
-      let wordStart = this.buffer.length
-      while (wordStart > 0 && !/\s/.test(this.charAt(this.startPos + wordStart - 1) ?? ' ')) wordStart--
-      if (this.firstError < wordStart) return 'blocked'
-      while (this.buffer.length > wordStart) this.backspace(now)
-    }
     let n = 0
     let pos = this.cursor
     // Skip the word (or, if already at whitespace, the whitespace)
@@ -419,9 +463,8 @@ export class TypingEngine {
   // ---- stats --------------------------------------------------------------
 
   stats(): EngineStats {
-    // Skips only happen with no mistake before them, so they are all inside
-    // the verified prefix.
-    const charsTyped = this.verified - this.startPos - this.skippedCount
+    // Characters typed right: skips and mistakes left in don't count
+    const charsTyped = this.cursor - this.startPos - this.skippedCount - this.wrongCount
     const enough = this.activeMs >= 2000 && charsTyped >= 5
     const wpm = enough ? (charsTyped / 5) / (this.activeMs / 60000) : null
 
@@ -436,7 +479,9 @@ export class TypingEngine {
 
     return {
       charsTyped,
-      skippedChars: this.skippedCount,
+      // Saved sessions count end - start - skipped as typed, so mistakes left
+      // in are reported here too and never inflate the saved WPM
+      skippedChars: this.skippedCount + this.wrongCount,
       keystrokes: this.keystrokes,
       correctKeystrokes: this.correctKeystrokes,
       errors: this.errors,

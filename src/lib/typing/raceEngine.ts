@@ -29,10 +29,13 @@ interface Cell {
 }
 
 export class RaceEngine {
-  readonly text: string
+  /** Grows in timed tests (see append), otherwise fixed */
+  text: string
   private cells: Cell[] = []
   /** Extra letters typed past the end of the current word */
   extra = 0
+  /** Extra letters over the whole run that weren't taken back (for results) */
+  extraTotal = 0
   keystrokes = 0
   correctKeystrokes = 0
   errors = 0
@@ -58,8 +61,19 @@ export class RaceEngine {
     for (const c of this.cells) if (c.ok) n++
     return n
   }
+  /** Characters typed wrong or skipped by an early Space (for results) */
+  get wrongChars() {
+    let n = 0
+    for (const c of this.cells) if (!c.ok) n++
+    return n
+  }
   get accuracy() {
     return this.keystrokes > 0 ? (this.correctKeystrokes / this.keystrokes) * 100 : 100
+  }
+
+  /** Timed tests: more text after a space, so you never run out */
+  append(more: string) {
+    this.text = this.text ? `${this.text} ${more}` : more
   }
 
   charAt(pos: number): string | undefined {
@@ -115,6 +129,7 @@ export class RaceEngine {
     if (isSpace(expected)) {
       this.errors++
       this.extra++
+      this.extraTotal++
       return 'extra'
     }
     const ok = this.matches(ch, expected, this.cursor)
@@ -132,6 +147,7 @@ export class RaceEngine {
   backspace(): boolean {
     if (this.extra > 0) {
       this.extra--
+      this.extraTotal--
       return true
     }
     const last = this.cells.pop()
@@ -146,6 +162,7 @@ export class RaceEngine {
   /** Ctrl/Alt+Backspace: back to the start of the current word */
   deleteWord(): boolean {
     if (this.cursor === 0 && this.extra === 0) return false
+    this.extraTotal -= this.extra
     this.extra = 0
     while (this.cursor > 0 && isSpace(this.text[this.cursor - 1])) this.backspace()
     while (this.cursor > 0 && !isSpace(this.text[this.cursor - 1])) this.backspace()

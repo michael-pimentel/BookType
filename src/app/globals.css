@@ -323,6 +323,45 @@
     height: 2px;
   }
 
+  /* Smooth caret (components/SmoothCaret.tsx): one bar that glides between
+     letters. The letter keeps its colours; its own bar and highlight give way
+     to the glide. */
+  .typing-box .caret-glide {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    width: 2px;
+    height: calc(var(--ch, 1em) - 0.3em);
+    margin: 0.15em 0 0 -1px;
+    border-radius: 1px;
+    background-color: hsl(var(--primary));
+    transition: transform 90ms ease-out, width 90ms ease-out;
+    will-change: transform;
+  }
+  .typing-box .caret-glide[data-instant] { transition: none; }
+  .typing-box .caret-glide[data-state] { background-color: hsl(var(--destructive)); }
+  .typing-box .caret-glide.caret-blink { animation: caret-blink 1.1s steps(1) infinite; }
+  .typing-box[data-caret='block'] .caret-glide {
+    width: var(--cw, 0.6em);
+    height: var(--ch, 1em);
+    margin: 0;
+    border-radius: 2px;
+    background-color: hsl(var(--primary) / 0.35);
+  }
+  .typing-box[data-caret='block'] .caret-glide[data-state] { background-color: hsl(var(--destructive) / 0.35); }
+  .typing-box[data-caret='underline'] .caret-glide {
+    width: var(--cw, 0.6em);
+    height: 2px;
+    margin: calc(var(--ch, 1em) - 0.1em - 2px) 0 0 0;
+  }
+  .typing-box[data-smooth] .caret { background-color: transparent; }
+  .typing-box[data-smooth] .caret::before { display: none; }
+  .typing-box[data-smooth] .caret-miss { background-color: hsl(var(--type-wrong-bg)); }
+  @media (prefers-reduced-motion: reduce) {
+    .typing-box .caret-glide { transition: none; }
+  }
+
   /* Focus mode: everything but the text fades while you type */
   [data-focus-hide] { transition: opacity 300ms ease; }
   .focus-typing [data-focus-hide] { opacity: 0; pointer-events: none; }

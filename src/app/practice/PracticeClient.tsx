@@ -11,6 +11,8 @@ import { buildDrill } from '@/lib/drills'
 import { weakestKeys, type KeyCounts } from '@/lib/keyStats'
 import { RaceEngine } from '@/lib/typing/raceEngine'
 import { raceWpm } from '@/lib/race'
+import { readSmoothCaret } from '@/lib/appearance'
+import { SmoothCaret } from '@/components/SmoothCaret'
 
 // Used when there isn't enough typing yet to know your weak keys
 const STARTER_KEYS = ['q', 'z', 'x', 'j', 'v', 'b']
@@ -26,6 +28,10 @@ export default function PracticeClient({ keys, sentences }: { keys: KeyCounts; s
   const [, setVersion] = useState(0)
   const [done, setDone] = useState<{ wpm: number; accuracy: number; focusAccuracy: number | null } | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const caretRef = useRef<HTMLSpanElement>(null)
+  // Same setting as the book page (read after mount: it lives in localStorage)
+  const [smooth, setSmooth] = useState(true)
+  useEffect(() => setSmooth(readSmoothCaret()), [])
 
   // A new drill each round (after mount, so server and client render the same)
   useEffect(() => {
@@ -142,7 +148,8 @@ export default function PracticeClient({ keys, sentences }: { keys: KeyCounts; s
               ev.preventDefault()
               inputRef.current?.focus()
             }}
-            className="typing-box book-page cursor-text select-none rounded-[4px] px-6 py-6 font-book text-lg leading-[1.9] sm:px-10 sm:text-xl"
+            data-smooth={smooth && !done ? '' : undefined}
+            className="typing-box book-page relative cursor-text select-none rounded-[4px] px-6 py-6 font-book text-lg leading-[1.9] sm:px-10 sm:text-xl"
           >
             {done ? (
               <div className="py-4 text-center font-sans">
@@ -155,7 +162,12 @@ export default function PracticeClient({ keys, sentences }: { keys: KeyCounts; s
                 <Button className="mt-5" onClick={() => setRound((r) => r + 1)}><RotateCcw className="h-4 w-4" /> Another drill</Button>
               </div>
             ) : (
-              e && <DrillText engine={e} focus={focusSet} />
+              e && (
+                <>
+                  <DrillText engine={e} focus={focusSet} caretRef={caretRef} />
+                  {smooth && <SmoothCaret target={caretRef} state={e.extra > 0 ? 'miss' : undefined} />}
+                </>
+              )
             )}
           </div>
           {!done && <p className="mt-3 text-center text-xs text-muted-foreground">Mistakes turn red: keep going, or Backspace to fix them.</p>}
@@ -165,7 +177,7 @@ export default function PracticeClient({ keys, sentences }: { keys: KeyCounts; s
   )
 }
 
-function DrillText({ engine, focus }: { engine: RaceEngine; focus: Set<string> }) {
+function DrillText({ engine, focus, caretRef }: { engine: RaceEngine; focus: Set<string>; caretRef: React.Ref<HTMLSpanElement> }) {
   const out: React.ReactNode[] = []
   for (let p = 0; p < engine.total; p++) {
     const ch = engine.charAt(p)!
@@ -174,6 +186,7 @@ function DrillText({ engine, focus }: { engine: RaceEngine; focus: Set<string> }
     out.push(
       <span
         key={p}
+        ref={p === engine.cursor ? caretRef : undefined}
         className={cn(
           typed ? (engine.isWrong(p) ? 'wrong' : 'done') : p === engine.cursor ? cn('caret', engine.extra > 0 && 'caret-miss') : 'todo',
           !typed && isFocus && 'underline decoration-primary/60 decoration-2 underline-offset-4'

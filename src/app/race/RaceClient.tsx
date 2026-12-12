@@ -1,17 +1,25 @@
 'use client'
 
 // Race: type one famous passage as fast as you can against a few pacers.
+// Or a timed test: type as much as you can in 15-120 seconds.
 // Everything stays in the browser; personal bests live in localStorage.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Award, BookOpen, Flag, RotateCcw, Share2 } from 'lucide-react'
+import { ArrowRight, Award, BookOpen, Flag, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RaceEngine } from '@/lib/typing/raceEngine'
 import { cn } from '@/lib/utils'
 import { newlyEarned, raceBadges, type Badge } from '@/lib/progression'
 import { dailyPassage, EMPTY_RACE, raceTotals, readRaceSaved, todayKey, writeRaceSaved, type RaceSaved } from '@/lib/raceStore'
 import { RaceExtras } from './RaceExtras'
+import { RunChart, RunNumbers, ShareButton } from './RunResults'
+import { TimedTest } from './TimedTest'
+import { PassageText } from './PassageText'
+import { ModeSwitch, type RaceMode } from './ModeSwitch'
+import { SmoothCaret } from '@/components/SmoothCaret'
+import { readSmoothCaret } from '@/lib/appearance'
+import { summarizeRun, type KeyEvent, type RunSummary } from '@/lib/runStats'
 import { fitToPace, pacerProgress, paceFrom, pickPassage, placeOf, raceWpm, type Passage } from '@/lib/race'
 
 const COUNTDOWN = 3
@@ -41,9 +49,21 @@ interface Result {
   badges: Badge[]
   /** Today's challenge: your best on it before this race, or null if this wasn't it */
   daily: { previous: number } | null
+  summary: RunSummary
 }
 
 export default function RaceClient({ passages }: { passages: Passage[] }) {
+  // Each mode mounts fresh, so neither one's keyboard handling leaks into the other
+  const [mode, setMode] = useState<RaceMode>('race')
+  const modeSwitch = <ModeSwitch mode={mode} onChange={setMode} />
+  return (
+    <div className="container mx-auto max-w-4xl px-4 py-8">
+      {mode === 'race' ? <PassageRace passages={passages} modeSwitch={modeSwitch} /> : <TimedTest passages={passages} modeSwitch={modeSwitch} />}
+    </div>
+  )
+}
+
+function PassageRace({ passages, modeSwitch }: { passages: Passage[]; modeSwitch: React.ReactNode }) {
   const [passage, setPassage] = useState<Passage>(passages[0])
   const [phase, setPhase] = useState<Phase>('ready')
   const [count, setCount] = useState(COUNTDOWN)
@@ -62,7 +82,12 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
 
   const engineRef = useRef(newEngine(passages[0].text))
   const startedAt = useRef(0)
+  // Every key with its time, for the speed graph
+  const events = useRef<KeyEvent[]>([])
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const caretRef = useRef<HTMLSpanElement>(null)
+  const [smooth, setSmooth] = useState(true)
+  useEffect(() => setSmooth(readSmoothCaret()), [])
   const engine = engineRef.current
 
   // Random first passage after mount (keeps server and client render equal)
@@ -86,6 +111,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
       const p = full ? original : sized(original, paceFrom(readRaceSaved().speeds))
       setPassage(p)
       engineRef.current = newEngine(p.text)
+      events.current = []
       setResult(null)
       setPhase('ready')
       setCount(COUNTDOWN)
@@ -117,6 +143,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
     if (phaseRef.current === 'racing') return
     phaseRef.current = 'racing'
     startedAt.current = performance.now()
+    events.current = []
     setNow(startedAt.current)
     setPhase('racing')
   }, [])
@@ -163,6 +190,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
       speeds: believable ? [...s.speeds, Math.round(wpm)].slice(-10) : s.speeds,
       perfect: s.perfect + (believable && e.errors === 0 ? 1 : 0),
       daily: isDaily && believable ? { date: today, best: Math.max(dailyBefore, Math.round(wpm)) } : s.daily,
+      timed: s.timed,
     }
     const r: Result = {
       wpm,
@@ -173,6 +201,15 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
       previousBest: s.best,
       badges: newlyEarned(raceBadges(raceTotals(s)), raceBadges(raceTotals(nextSaved))),
       daily: isDaily ? { previous: dailyBefore } : null,
+      summary: summarizeRun({
+        events: events.current,
+        durationMs: ms,
+        correctChars: e.correctChars,
+        typedChars: e.keystrokes,
+        wrongChars: e.wrongChars,
+        extraChars: e.extraTotal,
+        accuracy: e.accuracy,
+      }),
     }
     writeRaceSaved(nextSaved)
     setSaved(nextSaved)
@@ -200,7 +237,11 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
       if (phaseNow === 'countdown' && countRef.current <= 1) go()
       else if (phaseNow !== 'racing') return
       const e = engineRef.current
-      for (const ch of text) if (e.insert(ch) === 'end') break
+      for (const ch of text) {
+        const r = e.insert(ch)
+        if (r === 'end') break
+        events.current.push({ t: performance.now() - startedAt.current, correct: e.correctChars, typed: true, error: r === 'wrong' || r === 'extra' })
+      }
       setVersion((v) => v + 1)
       if (e.finished) finish()
     }
@@ -219,14 +260,18 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
           if (phaseRef.current === 'racing') typeText(' ')
           return
         case 'deleteContentBackward':
-          if (phaseRef.current === 'racing' && e.backspace()) setVersion((v) => v + 1)
+          if (phaseRef.current === 'racing' && e.backspace()) undo()
           return
         case 'deleteWordBackward':
         case 'deleteSoftLineBackward':
         case 'deleteHardLineBackward':
-          if (phaseRef.current === 'racing' && e.deleteWord()) setVersion((v) => v + 1)
+          if (phaseRef.current === 'racing' && e.deleteWord()) undo()
           return
       }
+    }
+    const undo = () => {
+      events.current.push({ t: performance.now() - startedAt.current, correct: engineRef.current.correctChars, typed: false, error: false })
+      setVersion((v) => v + 1)
     }
     const onCompositionEnd = (ev: CompositionEvent) => {
       if (ev.data) typeText(ev.data)
@@ -291,7 +336,8 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
   ]
 
   return (
-    <div className="container mx-auto max-w-4xl px-4 py-8">
+    <>
+      {modeSwitch}
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight">Race</h1>
@@ -349,9 +395,11 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
               inputRef.current?.focus()
               if (phase === 'ready') start()
             }}
+            data-smooth={smooth ? '' : undefined}
             className="typing-box book-page relative cursor-text select-none rounded-[4px] px-6 py-6 font-book text-lg leading-[1.9] sm:px-10 sm:text-xl"
           >
-            <Passage engine={engine} />
+            <PassageText engine={engine} caretRef={caretRef} />
+            {smooth && <SmoothCaret target={caretRef} state={engine.extra > 0 ? 'miss' : undefined} />}
             {phase !== 'racing' && (
               <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-background/75 backdrop-blur-[2px]">
                 {phase === 'countdown' ? (
@@ -394,7 +442,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
           }}
         />
       )}
-    </div>
+    </>
   )
 }
 
@@ -404,31 +452,6 @@ function raceSeconds(chars: number, wpm: number) {
 
 function newEngine(text: string) {
   return new RaceEngine(text)
-}
-
-function Passage({ engine }: { engine: RaceEngine }) {
-  const out: React.ReactNode[] = []
-  const cursor = engine.cursor
-  let run = ''
-  let cls = ''
-  const flush = () => {
-    if (run) out.push(<span key={out.length} className={cls}>{run}</span>)
-    run = ''
-  }
-  for (let p = 0; p < cursor; p++) {
-    const c = engine.isWrong(p) ? 'wrong' : 'done'
-    if (c !== cls) {
-      flush()
-      cls = c
-    }
-    run += engine.charAt(p) ?? ''
-  }
-  flush()
-  if (cursor < engine.total) {
-    out.push(<span key="caret" className={cn('caret', engine.extra > 0 && 'caret-miss')}>{engine.charAt(cursor)}</span>)
-    out.push(<span key="rest" className="todo">{engine.text.slice(cursor + 1)}</span>)
-  }
-  return <p>{out}</p>
 }
 
 const PLACES = ['1st', '2nd', '3rd', '4th']
@@ -443,12 +466,11 @@ function Results({
       <p className="text-sm font-medium uppercase tracking-[0.14em] text-muted-foreground">
         {PLACES[result.place - 1]} place{result.newBest && result.previousBest > 0 ? ' · new personal best' : ''}
       </p>
-      <p className="mt-2 font-display text-6xl font-semibold tabular-nums text-primary">
-        {Math.round(result.wpm)}
-        <span className="ml-2 text-2xl font-normal text-muted-foreground">wpm</span>
-      </p>
-      <p className="mt-3 text-muted-foreground tabular-nums">
-        {result.accuracy.toFixed(1)}% accuracy · {words} words in {result.seconds.toFixed(1)}s
+      <div className="mt-3">
+        <RunNumbers summary={result.summary} />
+      </div>
+      <p className="mt-4 text-sm text-muted-foreground tabular-nums">
+        {words} words of {passage.title}
         {result.previousBest > 0 && !result.newBest && <> · best {result.previousBest} wpm</>}
       </p>
       {result.daily && (
@@ -461,6 +483,7 @@ function Results({
             : ' · done! Come back tomorrow for a new one'}
         </p>
       )}
+      <RunChart summary={result.summary} />
       {result.badges.length > 0 && (
         <div className="mx-auto mt-5 flex max-w-md flex-wrap justify-center gap-2">
           {result.badges.map((b) => (
@@ -488,31 +511,5 @@ function Results({
         <kbd className="kbd">Enter</kbd> next passage · <kbd className="kbd">Esc</kbd> race again
       </p>
     </div>
-  )
-}
-
-/** Share a result: the system share sheet where there is one, else copy it */
-function ShareButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
-  const share = async () => {
-    const url = `${window.location.origin}/race`
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: 'BookType race', text, url })
-        return
-      } catch {
-        // Cancelled or not allowed: fall back to copying
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(`${text} ${url}`)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {}
-  }
-  return (
-    <Button variant="outline" onClick={share}>
-      <Share2 className="h-4 w-4" /> {copied ? 'Copied!' : 'Share'}
-    </Button>
   )
 }

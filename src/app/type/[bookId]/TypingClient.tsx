@@ -40,7 +40,8 @@ import { DAILY_GOAL_WORDS, levelFor, liveTotals, xpFrom, XP_PER_BOOK, type Reade
 import { useProgressToasts } from '@/hooks/useProgressToasts'
 import { useKeyStatsSync } from '@/hooks/useKeyStatsSync'
 import { useAuth } from '@/contexts/AuthContext'
-import { CARETS, DEFAULT_APPEARANCE, effectiveAppearance, readAppearance, saveAppearance, SOUNDS, THEMES, type Appearance, type CaretId, type SoundId, type ThemeId } from '@/lib/appearance'
+import { CARETS, DEFAULT_APPEARANCE, effectiveAppearance, readAppearance, saveAppearance, SOUNDS, THEMES, TYPING_PREFS_KEY, type Appearance, type CaretId, type SoundId, type ThemeId } from '@/lib/appearance'
+import { SmoothCaret } from '@/components/SmoothCaret'
 import { playKey } from '@/lib/sounds'
 import {
   AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Cloud, CloudOff, FastForward, HardDrive, ListOrdered,
@@ -74,26 +75,27 @@ type FontChoice = 'book' | 'mono' | 'readable' | 'classic'
 /** Fonts that come with Premium */
 const PREMIUM_FONTS: FontChoice[] = ['readable', 'classic']
 const FONT_CLASS: Record<FontChoice, string> = { book: 'font-book', mono: 'font-mono', readable: 'font-readable', classic: 'font-classic' }
-interface Prefs { font: FontChoice; size: number; ignoreCase: boolean }
+interface Prefs { font: FontChoice; size: number; ignoreCase: boolean; smoothCaret: boolean }
+const DEFAULT_PREFS: Prefs = { font: 'book', size: 1, ignoreCase: false, smoothCaret: true }
 // Text loaded before the caret when jumping to a chapter
 const LOOK_BEHIND = 2000
 const SIZES = ['text-base', 'text-lg', 'text-xl', 'text-2xl']
-const PREFS_KEY = 'bt_typing_prefs'
 
 function newEngine(text: string, offset: number, total: number, startPos: number, ignoreCase = false) {
   return new TypingEngine({ text, offset, total, startPos, ignoreCase })
 }
 
 function readPrefs(): Prefs {
-  const fallback: Prefs = { font: 'book', size: 1, ignoreCase: false }
+  const fallback = DEFAULT_PREFS
   if (typeof window === 'undefined') return fallback
   try {
-    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null')
+    const saved = JSON.parse(localStorage.getItem(TYPING_PREFS_KEY) || 'null')
     if (!saved) return fallback
     return {
       font: (['book', 'mono', 'readable', 'classic'] as FontChoice[]).includes(saved.font) ? saved.font : 'book',
       size: typeof saved.size === 'number' ? Math.min(Math.max(saved.size, 0), SIZES.length - 1) : 1,
       ignoreCase: saved.ignoreCase === true,
+      smoothCaret: saved.smoothCaret !== false,
     }
   } catch {
     return fallback
@@ -122,7 +124,7 @@ export default function TypingClient({
   const [confirmRestart, setConfirmRestart] = useState(false)
   const [restarting, setRestarting] = useState(false)
   const [justFinished, setJustFinished] = useState(false)
-  const [prefs, setPrefs] = useState<Prefs>({ font: 'book', size: 1, ignoreCase: false })
+  const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS)
   // Premium look and feel (themes, caret, sounds, focus mode)
   const { premium } = useAuth()
   const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE)
@@ -190,7 +192,7 @@ export default function TypingClient({
   const updatePrefs = (p: Partial<Prefs>) =>
     setPrefs((prev) => {
       const next = { ...prev, ...p }
-      localStorage.setItem(PREFS_KEY, JSON.stringify(next))
+      localStorage.setItem(TYPING_PREFS_KEY, JSON.stringify(next))
       return next
     })
 
@@ -604,7 +606,7 @@ export default function TypingClient({
     if (cursor < e.total) {
       const ch = e.charAt(cursor)
       out.push(
-        <span key="caret" ref={caretRef} className={cn('caret', idle && 'caret-blink', e.blocked && 'caret-blocked')}>
+        <span key="caret" ref={caretRef} className={['caret', idle && 'caret-blink', e.blocked && 'caret-blocked'].filter(Boolean).join(' ')}>
           {ch === undefined ? ' ' : ch === '\n' ? <><span className="nl" aria-hidden="true">↵</span>{'\n'}</> : ch}
         </span>
       )
@@ -777,6 +779,7 @@ export default function TypingClient({
                   ref={boxRef}
                   data-theme={look.theme === 'default' ? undefined : look.theme}
                   data-caret={look.caret}
+                  data-smooth={prefs.smoothCaret ? '' : undefined}
                   onMouseDown={keepFocus}
                   className={cn(
                     'typing-box book-page relative max-h-[75vh] min-h-[320px] cursor-text select-none overflow-y-auto whitespace-pre-wrap break-words rounded-[4px] px-6 pb-7 pt-6 leading-[1.95] sm:px-14 sm:pt-8',
@@ -794,6 +797,7 @@ export default function TypingClient({
                     <div aria-hidden="true" className="ornament mb-6 whitespace-normal"><span /></div>
                   )}
                   <span key={page.start} className="animate-fade-in">{nodes}</span>
+                  {prefs.smoothCaret && <SmoothCaret target={caretRef} state={engine.blocked ? 'blocked' : undefined} blink={idle} />}
                   <div aria-hidden="true" className="mt-8 flex items-center gap-4 whitespace-normal font-sans text-sm leading-none">
                     <span className="h-px flex-1 bg-[hsl(var(--type-todo)/0.25)]" />
                     <span className="font-display italic text-[hsl(var(--type-todo))]">page {page.index + 1} of {page.count}</span>
@@ -824,7 +828,8 @@ export default function TypingClient({
                 )}
                 <p data-focus-hide className="mt-3 text-center text-xs text-muted-foreground">
                   <kbd className="kbd">Tab</kbd> skips a word · <kbd className="kbd">Enter</kbd> or <kbd className="kbd">Space</kbd> at{' '}
-                  <span className="font-mono">↵</span> · <kbd className="kbd">Backspace</kbd> fixes mistakes · accents and curly quotes
+                  <span className="font-mono">↵</span> · mistakes stay marked and you keep going ·{' '}
+                  <kbd className="kbd">Backspace</kbd> fixes one if you like · accents and curly quotes
                   match their plain keys
                 </p>
               </div>
@@ -1030,6 +1035,9 @@ function SettingsMenu({
       >
         <DropdownMenuCheckboxItem checked={prefs.ignoreCase} onSelect={keepOpen} onCheckedChange={(v) => onChange({ ignoreCase: v === true })}>
           Capital letters optional
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem checked={prefs.smoothCaret} onSelect={keepOpen} onCheckedChange={(v) => onChange({ smoothCaret: v === true })}>
+          Smooth caret
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Font</DropdownMenuLabel>

@@ -13,9 +13,10 @@ export interface RaceSaved {
   speeds: number[] // recent race speeds, newest last: sets how long races are
   perfect: number // races with no wrong keys
   daily: { date: string; best: number } | null // best on today's challenge passage
+  timed: Record<string, number> // timed tests: best net wpm by duration in seconds ("30": 72)
 }
 
-export const EMPTY_RACE: RaceSaved = { best: 0, races: 0, recent: [], speeds: [], perfect: 0, daily: null }
+export const EMPTY_RACE: RaceSaved = { best: 0, races: 0, recent: [], speeds: [], perfect: 0, daily: null, timed: {} }
 
 export function readRaceSaved(): RaceSaved {
   try {
@@ -25,7 +26,11 @@ export function readRaceSaved(): RaceSaved {
       const perfect = typeof s.perfect === 'number' && s.perfect >= 0 ? s.perfect : 0
       const daily =
         s.daily && typeof s.daily.date === 'string' && typeof s.daily.best === 'number' ? { date: s.daily.date, best: s.daily.best } : null
-      return { best: s.best, races: s.races, recent: s.recent, speeds, perfect, daily }
+      const timed: Record<string, number> = {}
+      if (s.timed && typeof s.timed === 'object') {
+        for (const [k, v] of Object.entries(s.timed)) if (/^\d+$/.test(k) && typeof v === 'number' && v > 0) timed[k] = v
+      }
+      return { best: s.best, races: s.races, recent: s.recent, speeds, perfect, daily, timed }
     }
   } catch {}
   return { ...EMPTY_RACE }
@@ -37,6 +42,9 @@ export function writeRaceSaved(s: RaceSaved) {
     localStorage.setItem(RACE_STORE_KEY, JSON.stringify(s))
   } catch {}
 }
+
+/** Your best timed test at this length (0 if none yet) */
+export const timedBest = (s: RaceSaved, seconds: number) => s.timed[String(seconds)] ?? 0
 
 export const raceTotals = (s: RaceSaved): RaceTotals => ({ races: s.races, best: s.best, perfect: s.perfect })
 

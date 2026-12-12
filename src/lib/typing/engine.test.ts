@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TypingEngine, MAX_ERROR_RUN, MAX_GAP_MS } from './engine'
+import { TypingEngine, MAX_GAP_MS } from './engine'
 
 const make = (text: string, startPos = 0, offset = 0, total = offset + text.length) =>
   new TypingEngine({ text, offset, total, startPos })
@@ -34,8 +34,8 @@ describe('TypingEngine', () => {
   it('counts mistakes against accuracy even after they are fixed', () => {
     const e = make('hello')
     e.insert('h', 0)
-    e.insert('x', 100) // wrong
-    expect(e.verified).toBe(1)
+    e.insert('x', 100) // wrong, but the caret moves on
+    expect(e.verified).toBe(2)
     expect(e.stats().uncorrected).toBe(1)
     e.backspace(200)
     expect(e.stats().uncorrected).toBe(0)
@@ -48,20 +48,64 @@ describe('TypingEngine', () => {
     expect(s.accuracy).toBeCloseTo((5 / 6) * 100)
   })
 
-  it('verified position stops at the first uncorrected mistake', () => {
+  it('lets mistakes stand: progress moves on and they never count as typed', () => {
     const e = make('the cat sat')
     typeAll(e, 'the cXt sat')
     expect(e.cursor).toBe(11)
-    expect(e.verified).toBe(5)
-    expect(e.finished).toBe(false)
+    expect(e.verified).toBe(11)
+    expect(e.finished).toBe(true)
+    expect(e.blocked).toBe(false)
+    const s = e.stats()
+    expect(s.uncorrected).toBe(1)
+    expect(s.charsTyped).toBe(10)
+    // Saved sessions count end - start - skipped, so the mistake is left out there too
+    expect(s.skippedChars).toBe(1)
   })
 
-  it('blocks typing too far past a mistake', () => {
+  it('never stops you, however many mistakes in a row', () => {
     const e = make('abcdefghijklmnopqrstuvwxyz')
-    e.insert('X', 0)
-    for (let i = 1; i < MAX_ERROR_RUN; i++) expect(e.insert('b', i * 100)).toBe('ok')
-    expect(e.blocked).toBe(true)
-    expect(e.insert('z', 10_000)).toBe('blocked')
+    for (let i = 0; i < 20; i++) expect(e.insert('X', i * 100)).toBe('ok')
+    expect(e.cursor).toBe(20)
+  })
+
+  it('Space mid-word jumps to the next word and marks the missed letters wrong', () => {
+    const e = make('the cat sat')
+    typeAll(e, 'the c sat')
+    expect(e.finished).toBe(true)
+    expect(e.isWrong(5)).toBe(true)
+    expect(e.isWrong(6)).toBe(true)
+    expect(e.isWrong(8)).toBe(false)
+    const s = e.stats()
+    expect(s.uncorrected).toBe(2)
+    expect(s.errors).toBe(1)
+    expect(s.charsTyped).toBe(9)
+  })
+
+  it('an extra letter before a space is a mistake that does not move the caret', () => {
+    const e = make('the cat')
+    typeAll(e, 'thee cat')
+    expect(e.finished).toBe(true)
+    expect(e.cursor).toBe(7)
+    const s = e.stats()
+    expect(s.errors).toBe(1)
+    expect(s.uncorrected).toBe(0)
+  })
+
+  it('Backspace still fixes a letter missed by jumping', () => {
+    const e = make('the cat sat')
+    typeAll(e, 'the c ')
+    expect(e.stats().uncorrected).toBe(2)
+    e.backspace(1000) // the space
+    e.backspace(1100) // a missed letter
+    expect(e.cursor).toBe(6)
+    expect(e.stats().uncorrected).toBe(1)
+  })
+
+  it('Space in the last word of the book finishes it', () => {
+    const e = make('the end')
+    typeAll(e, 'the e ')
+    expect(e.finished).toBe(true)
+    expect(e.stats().uncorrected).toBe(2)
   })
 
   it('cannot backspace into a previous session', () => {
@@ -124,19 +168,19 @@ describe('skipping words', () => {
     expect(s.accuracy).toBe(100)
   })
 
-  it('throws away mistakes in the current word before skipping', () => {
+  it('keeps a mistake in the current word when skipping it', () => {
     const e = make('hello world')
     typeAll(e, 'hx')
     expect(e.skipWord(500)).toBe('ok')
     expect(e.verified).toBe(6)
-    expect(e.stats().uncorrected).toBe(0)
+    expect(e.stats().uncorrected).toBe(1)
   })
 
-  it('refuses to skip past a mistake in an earlier word', () => {
+  it('skips even after a mistake in an earlier word', () => {
     const e = make('one two three')
     typeAll(e, 'onx t')
-    expect(e.skipWord(1000)).toBe('blocked')
-    expect(e.cursor).toBe(5)
+    expect(e.skipWord(1000)).toBe('ok')
+    expect(e.cursor).toBe(8)
   })
 
   it('Backspace can undo a skip', () => {
@@ -166,12 +210,11 @@ describe('ignore case', () => {
   it('re-checks typed text when toggled', () => {
     const e = make('Abc')
     typeAll(e, 'ab')
-    expect(e.verified).toBe(0)
+    expect(e.stats().uncorrected).toBe(1)
     e.ignoreCase = true
-    expect(e.verified).toBe(2)
     expect(e.stats().uncorrected).toBe(0)
     e.ignoreCase = false
-    expect(e.verified).toBe(0)
+    expect(e.stats().uncorrected).toBe(1)
   })
 })
 

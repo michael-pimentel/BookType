@@ -69,4 +69,25 @@ describe('RaceEngine', () => {
       expect(e.errors).toBe(0)
     }
   })
+
+  it('counts extra and wrong characters for the results', () => {
+    const e = typeAll(new RaceEngine('the cat sat'), 'thee cxt')
+    expect(e.extraTotal).toBe(1)
+    expect(e.wrongChars).toBe(1)
+    // extras taken back don't count
+    typeAll(e, 'ss')
+    e.backspace()
+    e.backspace()
+    expect(e.extraTotal).toBe(1)
+  })
+
+  it('timed tests can append text and keep going', () => {
+    const e = typeAll(new RaceEngine('the cat'), 'the cat')
+    expect(e.finished).toBe(true)
+    e.append('sat down')
+    expect(e.text).toBe('the cat sat down')
+    expect(e.finished).toBe(false)
+    typeAll(e, ' sat')
+    expect(e.correctChars).toBe(11)
+  })
 })

@@ -52,3 +52,15 @@ export function saveAppearance(a: Appearance) {
 export function effectiveAppearance(a: Appearance, premium: boolean): Appearance {
   return premium ? a : DEFAULT_APPEARANCE
 }
+
+/** The book page's reading prefs (font, size, smooth caret...), kept in this browser */
+export const TYPING_PREFS_KEY = 'bt_typing_prefs'
+
+/** Smooth caret is on unless turned off on the book page (it applies to races and drills too) */
+export function readSmoothCaret(): boolean {
+  try {
+    return JSON.parse(localStorage.getItem(TYPING_PREFS_KEY) || 'null')?.smoothCaret !== false
+  } catch {
+    return true
+  }
+}
