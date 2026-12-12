@@ -7,6 +7,15 @@ import { firstChapter, type Chapter } from '@/lib/chapters'
 import { cookies } from 'next/headers'
 import { GUEST_COOKIE, parseGuestPositions } from '@/lib/guestProgress'
 import { loadReaderSnapshot } from '@/lib/progressionServer'
+import { parseChapterMarks, resumeAt, type ChapterMarks } from '@/lib/chapterMarks'
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+/** Your place in each chapter (empty if none, or the column isn't there yet) */
+async function loadChapterMarks(supabase: SupabaseClient, userId: string, bookId: string): Promise<ChapterMarks> {
+  const { data, error } = await supabase.from('progress').select('chapter_marks').eq('user_id', userId).eq('book_id', bookId).maybeSingle()
+  if (error) return {}
+  return parseChapterMarks((data as { chapter_marks?: unknown } | null)?.chapter_marks)
+}
 
 interface Props {
   params: Promise<{ bookId: string }>
@@ -45,7 +54,7 @@ export default async function TypingPage({ params, searchParams }: Props) {
   if (!loaded) notFound()
   const { book, user, supabase } = loaded
 
-  const [{ data: progress }, reader] = await Promise.all([
+  const [{ data: progress }, reader, chapterMarks] = await Promise.all([
     user
       ? supabase
           .from('progress')
@@ -55,6 +64,7 @@ export default async function TypingPage({ params, searchParams }: Props) {
           .maybeSingle()
       : Promise.resolve({ data: null }),
     user ? loadReaderSnapshot(supabase, user.id) : Promise.resolve(null),
+    user ? loadChapterMarks(supabase, user.id, bookId) : Promise.resolve({}),
   ])
 
   const chapters = Array.isArray(book.chapters) ? (book.chapters as Chapter[]) : []
@@ -65,12 +75,14 @@ export default async function TypingPage({ params, searchParams }: Props) {
   const freshStart = guestPos ?? firstChapter(chapters, book.char_count)?.p ?? 0
   let position: number
   let pendingStart = false
-  const picked = chapterParam !== undefined && /^\d{1,4}$/.test(chapterParam) ? chapters[Number(chapterParam)] : undefined
+  const pickedIdx = chapterParam !== undefined && /^\d{1,4}$/.test(chapterParam) ? Number(chapterParam) : -1
+  const picked = pickedIdx >= 0 ? chapters[pickedIdx] : undefined
   if (picked && picked.p < book.char_count) {
-    // Chosen from the contents: start there. A signed-in reader's place is
-    // saved once they type, like a first visit.
-    position = picked.p
-    pendingStart = !!user && picked.p !== progress?.position
+    // Chosen from the contents: pick up where you were in that chapter, or
+    // start it. A signed-in reader's place is saved once they type.
+    const end = pickedIdx + 1 < chapters.length ? chapters[pickedIdx + 1].p : book.char_count
+    position = resumeAt(chapterMarks, picked.p, end)
+    pendingStart = !!user && position !== progress?.position
   } else if (progress) position = Math.min(progress.position, book.char_count)
   else if (user) {
     position = freshStart < book.char_count ? freshStart : 0
@@ -89,6 +101,7 @@ export default async function TypingPage({ params, searchParams }: Props) {
   return (
     <TypingClient
       chapters={chapters}
+      chapterMarks={chapterMarks}
       key={`${bookId}:${position}`}
       book={{ id: book.id, title: book.title, author: book.author, charCount: book.char_count }}
       initialText={chunk}

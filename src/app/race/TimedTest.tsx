@@ -10,7 +10,8 @@ import { Button } from '@/components/ui/button'
 import { SmoothCaret } from '@/components/SmoothCaret'
 import { readSmoothCaret } from '@/lib/appearance'
 import { pickPassage, raceWpm, type Passage } from '@/lib/race'
-import { EMPTY_RACE, readRaceSaved, timedBest, writeRaceSaved, type RaceSaved } from '@/lib/raceStore'
+import { EMPTY_RACE, mergeAccountRaces, readRaceSaved, timedBest, todayKey, writeRaceSaved, type RaceSaved } from '@/lib/raceStore'
+import { useAccountRaces } from '@/hooks/useAccountRaces'
 import { DEFAULT_DURATION, summarizeRun, TIMED_DURATIONS, type KeyEvent, type RunSummary, type TimedDuration } from '@/lib/runStats'
 import { RaceEngine } from '@/lib/typing/raceEngine'
 import { PassageText } from './PassageText'
@@ -39,6 +40,11 @@ export function TimedTest({ passages, modeSwitch }: { passages: Passage[]; modeS
   const [now, setNow] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
   const [saved, setSaved] = useState<RaceSaved>(EMPTY_RACE)
+  // Latest results, kept even when device storage is off so bests count this visit
+  const savedRef = useRef<RaceSaved>(EMPTY_RACE)
+  savedRef.current = saved
+  const account = useAccountRaces()
+  const { load: loadAccount, save: saveToAccount } = account
   const [smooth, setSmooth] = useState(true)
   const [, setVersion] = useState(0)
 
@@ -89,6 +95,11 @@ export function TimedTest({ passages, modeSwitch }: { passages: Passage[]; modeS
     reset()
   }, [reset])
 
+  // Bests saved to your account (signed in), merged in when they arrive
+  useEffect(() => {
+    void loadAccount().then((acct) => acct && setSaved((cur) => mergeAccountRaces(cur, acct, todayKey())))
+  }, [loadAccount])
+
   const finish = useCallback(() => {
     if (phaseRef.current !== 'running') return
     phaseRef.current = 'done'
@@ -103,7 +114,7 @@ export function TimedTest({ passages, modeSwitch }: { passages: Passage[]; modeS
       extraChars: e.extraTotal,
       accuracy: e.accuracy,
     })
-    const s = readRaceSaved()
+    const s = savedRef.current
     const previousBest = timedBest(s, durationRef.current)
     const wpm = Math.round(summary.wpm)
     const newBest = summary.wpm <= MAX_BELIEVABLE_WPM && wpm > previousBest
@@ -112,9 +123,15 @@ export function TimedTest({ passages, modeSwitch }: { passages: Passage[]; modeS
       writeRaceSaved(next) // does nothing if device storage is turned off
       setSaved(next)
     }
+    if (summary.wpm <= MAX_BELIEVABLE_WPM) {
+      saveToAccount({
+        kind: 'timed', passage_id: null, seconds: durationRef.current, wpm: summary.wpm, raw_wpm: summary.raw,
+        accuracy: summary.accuracy, consistency: summary.consistency, duration_ms: ms, perfect: summary.chars.incorrect === 0 && summary.chars.extra === 0, is_daily: false,
+      })
+    }
     setResult({ summary, previousBest, newBest })
     setPhase('done')
-  }, [])
+  }, [saveToAccount])
 
   // The clock: ends the test when time is up
   useEffect(() => {

@@ -46,17 +46,26 @@ export function tagLengthAt(text: string, i: number, before?: string): number {
 
 /** Remove every tag from a text (for new imports) */
 export function stripTags(text: string): string {
-  let out = ''
+  // Copies runs between tags in one go and tracks the last character kept:
+  // reading the end of a string built one character at a time makes the
+  // engine flatten it every step, which hung on long books.
+  const parts: string[] = []
+  let last: string | undefined
+  let runStart = 0
   for (let i = 0; i < text.length; ) {
-    const n = tagLengthAt(text, i, out[out.length - 1])
+    const c = text[i]
+    const n = c === '[' || c === '{' ? tagLengthAt(text, i, i > runStart ? text[i - 1] : last) : 0
     if (n) {
+      if (i > runStart) {
+        parts.push(text.slice(runStart, i))
+        last = text[i - 1]
+      }
       i += n
-    } else {
-      out += text[i]
-      i++
-    }
+      runStart = i
+    } else i++
   }
-  return out
+  if (runStart < text.length) parts.push(text.slice(runStart))
+  return parts.join('')
 }
 
 /** Positions inside tags in `text`, as a mask (true = hide) */

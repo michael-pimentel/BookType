@@ -9,7 +9,8 @@ import { UserAvatar } from '@/components/UserAvatar'
 import { InviteLink } from '@/components/InviteLink'
 import { BadgeGrid, LevelProgress } from '@/components/Progression'
 import { raceBadges, readerBadges, xpFrom, type Badge, type ReaderTotals } from '@/lib/progression'
-import { raceTotals, readRaceSaved } from '@/lib/raceStore'
+import { mergeAccountRaces, raceTotals, readRaceSaved, todayKey } from '@/lib/raceStore'
+import { useAccountRaces } from '@/hooks/useAccountRaces'
 import { supabase } from '@/lib/supabase'
 import { formatDuration, formatNumber } from '@/lib/text'
 import { useToast } from '@/hooks/use-toast'
@@ -32,11 +33,15 @@ interface Props {
 
 export default function ProfileClient({ profile, stats, weekStats, books, activity, streak, totals, premium, friendsCount, friendship, viewerId }: Props) {
   const isMe = viewerId === profile.id
-  // Races are kept in this browser, so only your own show up
+  // Race results are private (this browser plus your account), so only your own show up
   const [races, setRaces] = useState<Badge[]>([])
+  const { load: loadAccountRaces } = useAccountRaces()
   useEffect(() => {
-    if (isMe) setRaces(raceBadges(raceTotals(readRaceSaved())))
-  }, [isMe])
+    if (!isMe) return
+    const local = readRaceSaved()
+    setRaces(raceBadges(raceTotals(local)))
+    void loadAccountRaces().then((acct) => acct && setRaces(raceBadges(raceTotals(mergeAccountRaces(local, acct, todayKey())))))
+  }, [isMe, loadAccountRaces])
   const badges = [...readerBadges(totals), ...races]
   const earned = badges.filter((b) => b.earned).length
   const name = profile.display_name || profile.username

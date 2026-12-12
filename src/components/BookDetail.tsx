@@ -11,6 +11,7 @@ import { formatNumber, PAGE_CHARS } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { Check, X } from 'lucide-react'
 import type { Chapter } from '@/lib/chapters'
+import { chapterDone, parseChapterMarks, type ChapterMarks } from '@/lib/chapterMarks'
 
 /**
  * Book preview: cover, blurb and length, so you can decide before you start
@@ -19,6 +20,24 @@ import type { Chapter } from '@/lib/chapters'
 export function BookDetail({ book, onClose }: { book: BookCardData; onClose: () => void }) {
   const [description, setDescription] = useState<string | null | undefined>(undefined)
   const [chapterList, setChapterList] = useState<Chapter[] | null>(null)
+  const [marks, setMarks] = useState<ChapterMarks>({})
+
+  // Your place in each chapter (signed in; nothing if not)
+  useEffect(() => {
+    if (!book.progress) return
+    let cancelled = false
+    supabase
+      .from('progress')
+      .select('chapter_marks')
+      .eq('book_id', book.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!cancelled && !error) setMarks(parseChapterMarks((data as { chapter_marks?: unknown } | null)?.chapter_marks))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [book.id, book.progress])
 
   useEffect(() => {
     let cancelled = false
@@ -116,7 +135,7 @@ export function BookDetail({ book, onClose }: { book: BookCardData; onClose: () 
             </div>
 
             {chapterList && chapterList.length >= 2 && (
-              <Contents bookId={book.id} chapters={chapterList} total={book.char_count} position={p?.position ?? null} />
+              <Contents bookId={book.id} chapters={chapterList} total={book.char_count} position={p?.position ?? null} marks={marks} />
             )}
 
             {inProgress && (
@@ -154,20 +173,22 @@ export function BookDetail({ book, onClose }: { book: BookCardData; onClose: () 
  * chapter with its length in pages and where you are. Pick one to start
  * typing there, so you can finish a sitting at the end of a chapter.
  */
-function Contents({ bookId, chapters, total, position }: { bookId: string; chapters: Chapter[]; total: number; position: number | null }) {
+function Contents({ bookId, chapters, total, position, marks }: { bookId: string; chapters: Chapter[]; total: number; position: number | null; marks: ChapterMarks }) {
   let current = -1
   if (position !== null) chapters.forEach((c, i) => { if (c.p <= position) current = i })
   return (
     <section className="mt-6 border-t pt-5" aria-labelledby="contents-title">
       <div className="flex items-baseline justify-between gap-3">
         <h3 id="contents-title" className="font-display text-lg font-semibold">Contents</h3>
-        <span className="text-xs text-muted-foreground">Pick a chapter to start there</span>
+        <span className="text-xs text-muted-foreground">Pick one to carry on where you left off</span>
       </div>
       <ol className="mt-3 max-h-72 overflow-y-auto pr-1">
         {chapters.map((c, i) => {
           const end = i + 1 < chapters.length ? chapters[i + 1].p : total
           const pages = Math.max(1, Math.round((end - c.p) / PAGE_CHARS))
-          const done = position !== null && position >= end
+          const typed = chapterDone(marks, c.p, end)
+          // Done if typed to its end; with no marks yet, if your place is past it
+          const done = typed >= 0.995 || (Object.keys(marks).length === 0 && position !== null && position >= end)
           const here = i === current && !done
           const title = c.t.length > 70 ? `${c.t.slice(0, 70)}…` : c.t
           return (
@@ -186,6 +207,8 @@ function Contents({ bookId, chapters, total, position }: { bookId: string; chapt
                   <span className="flex shrink-0 items-center gap-1 text-xs text-success"><Check className="h-3.5 w-3.5" /> Done</span>
                 ) : here ? (
                   <span className="shrink-0 rounded-full bg-gilt px-2 py-0.5 text-xs font-medium text-gilt-foreground">You’re here</span>
+                ) : typed > 0 ? (
+                  <span className="shrink-0 text-xs tabular-nums text-gilt-ink">{Math.round(typed * 100)}% typed</span>
                 ) : (
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{pages} {pages === 1 ? 'page' : 'pages'}</span>
                 )}

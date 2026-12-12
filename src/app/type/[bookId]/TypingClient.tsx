@@ -35,6 +35,7 @@ import { useToast } from '@/hooks/use-toast'
 import { clearGuestPosition, saveGuestPosition } from '@/lib/guestProgress'
 import { cn } from '@/lib/utils'
 import { tagMask } from '@/lib/tags'
+import { chapterDone, resumeAt, type ChapterMarks } from '@/lib/chapterMarks'
 import { pageAt, pageCount } from '@/lib/pages'
 import { DAILY_GOAL_WORDS, levelFor, liveTotals, xpFrom, XP_PER_BOOK, type ReaderSnapshot } from '@/lib/progression'
 import { useProgressToasts } from '@/hooks/useProgressToasts'
@@ -51,6 +52,8 @@ import {
 interface Props {
   book: { id: string; title: string; author: string; charCount: number }
   chapters: Chapter[]
+  /** Your place in each chapter (signed in) */
+  chapterMarks?: ChapterMarks
   initialText: string
   offset: number
   position: number
@@ -103,7 +106,7 @@ function readPrefs(): Prefs {
 }
 
 export default function TypingClient({
-  book, chapters, initialText, offset, position, completedBefore, timesCompleted, isGuest, pendingStart, reader,
+  book, chapters, chapterMarks = {}, initialText, offset, position, completedBefore, timesCompleted, isGuest, pendingStart, reader,
 }: Props) {
   const router = useRouter()
   const { toast } = useToast()
@@ -702,7 +705,7 @@ export default function TypingClient({
           </div>
           <div className="flex flex-wrap items-center gap-1">
             {chapters.length > 0 && (
-              <ChapterMenu chapters={chapters} current={chapterIdx} total={book.charCount} disabled={jumping} onPick={jumpTo} onClosed={focusInput} />
+              <ChapterMenu chapters={chapters} marks={chapterMarks} current={chapterIdx} total={book.charCount} disabled={jumping} onPick={jumpTo} onClosed={focusInput} />
             )}
             <SettingsMenu
               prefs={prefs}
@@ -929,9 +932,9 @@ export default function TypingClient({
 }
 
 function ChapterMenu({
-  chapters, current, total, disabled, onPick, onClosed,
+  chapters, marks, current, total, disabled, onPick, onClosed,
 }: {
-  chapters: Chapter[]; current: number; total: number; disabled: boolean; onPick: (pos: number) => void; onClosed: () => void
+  chapters: Chapter[]; marks: ChapterMarks; current: number; total: number; disabled: boolean; onPick: (pos: number) => void; onClosed: () => void
 }) {
   return (
     <DropdownMenu>
@@ -949,7 +952,7 @@ function ChapterMenu({
         }}
       >
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-          Jump to a chapter. Your stats only count what you type.
+          Pick a chapter: you carry on where you left off in it.
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {chapters[0]?.p > 0 && (
@@ -961,12 +964,21 @@ function ChapterMenu({
         {chapters.map((c, i) => {
           const end = i + 1 < chapters.length ? chapters[i + 1].p : total
           const words = Math.round((end - c.p) / 5)
+          const done = chapterDone(marks, c.p, end)
           return (
-            <DropdownMenuItem key={c.p} onSelect={() => onPick(c.p)} className="flex items-start gap-2">
+            <DropdownMenuItem key={c.p} onSelect={() => { if (i !== current) onPick(resumeAt(marks, c.p, end)) }} className="flex items-start gap-2">
               <Check className={cn('mt-0.5 h-4 w-4 shrink-0 text-primary', i === current ? 'opacity-100' : 'opacity-0')} />
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 text-sm">{c.t}</span>
-                <span className="text-xs text-muted-foreground">{formatNumber(words)} words · ~{formatDuration((words / 40) * 60000)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {done >= 0.995 ? (
+                    <span className="text-success">Done</span>
+                  ) : done > 0 ? (
+                    <>{Math.round(done * 100)}% typed · carry on</>
+                  ) : (
+                    <>{formatNumber(words)} words · ~{formatDuration((words / 40) * 60000)}</>
+                  )}
+                </span>
               </span>
             </DropdownMenuItem>
           )

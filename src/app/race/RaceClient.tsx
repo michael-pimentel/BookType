@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/button'
 import { RaceEngine } from '@/lib/typing/raceEngine'
 import { cn } from '@/lib/utils'
 import { newlyEarned, raceBadges, type Badge } from '@/lib/progression'
-import { dailyPassage, EMPTY_RACE, raceTotals, readRaceSaved, todayKey, writeRaceSaved, type RaceSaved } from '@/lib/raceStore'
+import { dailyPassage, EMPTY_RACE, mergeAccountRaces, raceTotals, readRaceSaved, todayKey, writeRaceSaved, type RaceSaved } from '@/lib/raceStore'
+import { useAccountRaces } from '@/hooks/useAccountRaces'
 import { RaceExtras } from './RaceExtras'
 import { RunChart, RunNumbers, ShareButton } from './RunResults'
 import { TimedTest } from './TimedTest'
@@ -89,6 +90,14 @@ function PassageRace({ passages, modeSwitch }: { passages: Passage[]; modeSwitch
   const [smooth, setSmooth] = useState(true)
   useEffect(() => setSmooth(readSmoothCaret()), [])
   const engine = engineRef.current
+
+  // Latest results, kept even when device storage is off so badges count this visit
+  const savedRef = useRef<RaceSaved>(EMPTY_RACE)
+  savedRef.current = saved
+  const { load: loadAccount, save: saveToAccount } = useAccountRaces()
+  useEffect(() => {
+    void loadAccount().then((acct) => acct && setSaved((cur) => mergeAccountRaces(cur, acct, todayKey())))
+  }, [loadAccount])
 
   // Random first passage after mount (keeps server and client render equal)
   useEffect(() => {
@@ -176,7 +185,7 @@ function PassageRace({ passages, modeSwitch }: { passages: Passage[]; modeSwitch
     const ms = performance.now() - startedAt.current
     // Only correct characters count, so mistakes left in cost you speed
     const wpm = raceWpm(e.correctChars, ms)
-    const s = readRaceSaved()
+    const s = savedRef.current
     const believable = wpm <= MAX_BELIEVABLE_WPM
     const today = todayKey()
     // Only the full passage counts (the same one cut short in a normal race doesn't)
@@ -213,9 +222,15 @@ function PassageRace({ passages, modeSwitch }: { passages: Passage[]; modeSwitch
     }
     writeRaceSaved(nextSaved)
     setSaved(nextSaved)
+    if (believable) {
+      saveToAccount({
+        kind: 'race', passage_id: passage.id, seconds: null, wpm, raw_wpm: r.summary.raw, accuracy: e.accuracy,
+        consistency: r.summary.consistency, duration_ms: Math.round(ms), perfect: e.errors === 0, is_daily: isDaily,
+      })
+    }
     setResult(r)
     setPhase('done')
-  }, [passage, passages])
+  }, [passage, passages, saveToAccount])
 
   // Typing (same hidden-textarea approach as the book page)
   useEffect(() => {

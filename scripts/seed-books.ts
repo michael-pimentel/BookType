@@ -741,7 +741,140 @@ async function seedBooks() {
   console.log(`\nDone. Added ${added} books.`)
 }
 
-;(process.argv.includes('--fix-titles') ? fixTitles() : seedBooks()).catch((err) => {
+// ---- --popular N: the most downloaded English public-domain books ----------
+//   npm run seed:books -- --popular 500
+//   npm run seed:books -- --popular 500 --list candidates.json   (a ranked list of { id, title, author })
+// Pages through Gutendex (most popular first) and adds books not already in
+// the library, up to N. Very long books are skipped to keep the database
+// inside the free plan (MAX_CHARS).
+
+const MAX_CHARS = 1_200_000
+
+interface GutendexBook {
+  id: number
+  title: string
+  authors: { name: string }[]
+  languages: string[]
+  copyright: boolean | null
+  media_type: string
+}
+
+/** "Austen, Jane" -> "Jane Austen" */
+function authorName(raw: string | undefined): string {
+  if (!raw) return 'Unknown'
+  const [last, first] = raw.split(/,\s*/)
+  return (first ? `${first.replace(/\s*\(.*\)\s*/, ' ').trim()} ${last}` : last).trim().slice(0, 120)
+}
+
+async function gutendexPage(page: number): Promise<GutendexBook[] | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(`https://gutendex.com/books/?languages=en&mime_type=text%2Fplain&sort=popular&page=${page}`, {
+        signal: AbortSignal.timeout(45_000),
+      })
+      if (res.status === 404) return []
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return ((await res.json()) as { results: GutendexBook[] }).results
+    } catch (e) {
+      console.log(`  gutendex page ${page} failed (${(e as Error).message}), retrying`)
+      await sleep(3000 * (attempt + 1))
+    }
+  }
+  return null
+}
+
+/** Candidates from a JSON file of { id, title, author } (when Gutendex is down) */
+async function listFromFile(path: string): Promise<GutendexBook[]> {
+  const { readFile } = await import('node:fs/promises')
+  const rows = JSON.parse(await readFile(path, 'utf8')) as { id: number; title: string; author: string }[]
+  return rows.map((r) => ({ id: r.id, title: r.title, authors: [{ name: r.author }], languages: ['en'], copyright: false, media_type: 'Text' }))
+}
+
+async function seedPopular(limit: number, listFile?: string) {
+  const supabase = createServiceRoleClient()
+  const have = new Set<number>()
+  const seenTitles = new Set<string>()
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('books').select('gutenberg_id, title').range(from, from + 999)
+    if (error) throw error
+    for (const b of data) {
+      if (b.gutenberg_id) have.add(b.gutenberg_id)
+      seenTitles.add((b.title as string).toLowerCase())
+    }
+    if (data.length < 1000) break
+  }
+  console.log(`Adding up to ${limit} popular books (${have.size} Gutenberg books already present)\n`)
+
+  const fromFile = listFile ? await listFromFile(listFile) : null
+  let added = 0
+  for (let page = 1; added < limit && page <= 200; page++) {
+    const results = fromFile ? (page === 1 ? fromFile : []) : await gutendexPage(page)
+    if (!results || results.length === 0) break
+    for (const g of results) {
+      if (added >= limit) break
+      if (have.has(g.id) || g.copyright !== false || g.media_type !== 'Text' || !g.languages.includes('en')) continue
+      have.add(g.id)
+      const shortTitle = g.title.split(/;|, or,|: being/i)[0].trim().slice(0, 200)
+      if (!shortTitle || seenTitles.has(shortTitle.toLowerCase())) continue
+      process.stdout.write(`- ${shortTitle} (#${g.id})... `)
+      const raw = await fetchBookText(g.id)
+      if (!raw) {
+        console.log('download failed')
+        continue
+      }
+      // Cheap check first: cleaning a huge text takes a long time
+      if (raw.length > MAX_CHARS * 1.25) {
+        console.log(`too long (${(raw.length / 1e6).toFixed(1)}M chars), skipped`)
+        continue
+      }
+      const content = normalizeBookText(stripGutenbergBoilerplate(raw))
+      if (content.length < 5000) {
+        console.log('too short, skipped')
+        continue
+      }
+      if (content.length > MAX_CHARS) {
+        console.log(`too long (${(content.length / 1e6).toFixed(1)}M chars), skipped`)
+        continue
+      }
+      const header = (field: string) => raw.match(new RegExp(`^${field}:\\s*(.+?)\\s*$`, 'm'))?.[1]
+      const title = pickTitle(shortTitle, header('Title'))
+      if (seenTitles.has(title.toLowerCase())) {
+        console.log(`duplicate of "${title}", skipped`)
+        continue
+      }
+      seenTitles.add(title.toLowerCase())
+      seenTitles.add(shortTitle.toLowerCase())
+      const author = (header('Author') ?? authorName(g.authors[0]?.name)).split(/\s+and\s+|;/)[0].trim().slice(0, 120) || 'Unknown'
+      const { error } = await supabase.from('books').insert({
+        title,
+        author,
+        content,
+        chapters: detectChapters(content),
+        is_public: true,
+        gutenberg_id: g.id,
+        created_by: null,
+      })
+      if (error) console.log(`insert failed: ${error.message}`)
+      else {
+        added++
+        console.log(`added (${added}/${limit}) "${title}" by ${author}`)
+      }
+      await sleep(400) // be polite to Gutenberg
+    }
+  }
+  console.log(`\nDone. Added ${added} books.`)
+}
+
+const popularArg = process.argv.indexOf('--popular')
+;(popularArg >= 0
+  ? seedPopular(
+      Math.max(1, Number(process.argv[popularArg + 1]) || 100),
+      process.argv.includes('--list') ? process.argv[process.argv.indexOf('--list') + 1] : undefined
+    )
+  : process.argv.includes('--fix-titles')
+    ? fixTitles()
+    : seedBooks()
+).catch((err) => {
   console.error('Fatal:', err)
   process.exit(1)
 })
