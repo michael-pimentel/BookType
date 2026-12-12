@@ -90,3 +90,14 @@ describe('fitToPace', () => {
     expect(paceFrom([10, 50, 60, 70, 80, 90])).toBe(70)
   })
 })
+
+describe('daily challenge', () => {
+  it('is a full passage of at least 50 words, the same all day', async () => {
+    const { dailyPassage, DAILY_MIN_WORDS } = await import('./raceStore')
+    for (const date of ['2026-12-11', '2026-12-12', '2027-01-01', '2027-06-30']) {
+      const d = dailyPassage(passages as Passage[], date)
+      expect(d.text.split(' ').length).toBeGreaterThanOrEqual(DAILY_MIN_WORDS)
+      expect(dailyPassage(passages as Passage[], date).id).toBe(d.id)
+    }
+  })
+})

@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { RaceEngine } from '@/lib/typing/raceEngine'
 import { cn } from '@/lib/utils'
 import { newlyEarned, raceBadges, type Badge } from '@/lib/progression'
-import { dailyIndex, EMPTY_RACE, raceTotals, readRaceSaved, todayKey, writeRaceSaved, type RaceSaved } from '@/lib/raceStore'
+import { dailyPassage, EMPTY_RACE, raceTotals, readRaceSaved, todayKey, writeRaceSaved, type RaceSaved } from '@/lib/raceStore'
 import { RaceExtras } from './RaceExtras'
 import { fitToPace, pacerProgress, paceFrom, pickPassage, placeOf, raceWpm, type Passage } from '@/lib/race'
 
@@ -69,7 +69,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
   useEffect(() => {
     const s = readRaceSaved()
     setSaved(s)
-    setDailyId(passages[dailyIndex(todayKey(), passages.length)].id)
+    setDailyId(dailyPassage(passages, todayKey()).id)
     const pace = paceFrom(s.speeds)
     const p = sized(pickPassage(passages, s.recent, Math.random, pace), pace)
     setPassage(p)
@@ -79,9 +79,11 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
 
   const pace = paceFrom(saved.speeds)
   const load = useCallback(
-    (picked: Passage) => {
-      // Always size from the full passage (the one in state may already be cut)
-      const p = sized(passages.find((x) => x.id === picked.id) ?? picked, paceFrom(readRaceSaved().speeds))
+    (picked: Passage, full = false) => {
+      // Always start from the full passage (the one in state may already be cut).
+      // Daily challenges are raced in full; other races are cut to ~25 s.
+      const original = passages.find((x) => x.id === picked.id) ?? picked
+      const p = full ? original : sized(original, paceFrom(readRaceSaved().speeds))
       setPassage(p)
       engineRef.current = newEngine(p.text)
       setResult(null)
@@ -97,7 +99,11 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
     () => load(pickPassage(passages, [...saved.recent, passage.id], Math.random, paceFrom(readRaceSaved().speeds))),
     [load, passages, saved.recent, passage.id]
   )
-  const again = useCallback(() => load(passage), [load, passage])
+  // Again at the same length (a full daily stays full)
+  const again = useCallback(
+    () => load(passage, passages.find((x) => x.id === passage.id)?.text === passage.text),
+    [load, passage, passages]
+  )
 
   const start = useCallback(() => {
     if (phaseRef.current !== 'ready') return
@@ -146,7 +152,9 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
     const s = readRaceSaved()
     const believable = wpm <= MAX_BELIEVABLE_WPM
     const today = todayKey()
-    const isDaily = passage.id === passages[dailyIndex(today, passages.length)].id
+    // Only the full passage counts (the same one cut short in a normal race doesn't)
+    const daily = dailyPassage(passages, today)
+    const isDaily = passage.id === daily.id && passage.text === daily.text
     const dailyBefore = s.daily?.date === today ? s.daily.best : 0
     const nextSaved: RaceSaved = {
       best: believable ? Math.max(s.best, Math.round(wpm)) : s.best,
@@ -382,7 +390,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
           daily={dailyId ? passages.find((p) => p.id === dailyId) ?? null : null}
           onRaceDaily={() => {
             const d = passages.find((p) => p.id === dailyId)
-            if (d) load(d)
+            if (d) load(d, true)
           }}
         />
       )}

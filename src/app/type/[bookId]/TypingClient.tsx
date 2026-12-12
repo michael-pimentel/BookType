@@ -535,9 +535,11 @@ export default function TypingClient({
       run += ch
     }
 
+    // Tags in text typed in an earlier session (before startPos) are hidden too
+    const earlier = tagMask(e.slice(windowStart, Math.min(e.startPos, windowEnd)), e.charAt(windowStart - 1))
     for (let p = windowStart; p < Math.min(cursor, windowEnd); p++) {
       const ch = e.charAt(p) ?? ''
-      if (e.isTag(p)) continue // [Illustration], [12]... stepped over and hidden
+      if (e.isTag(p) || earlier[p - windowStart]) continue // [Illustration], [12]... stepped over and hidden
       if (p < muteBefore) {
         push(ch, 'todo') // the title page and contents they skipped
       } else if (e.isWrong(p)) {

@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/check-client-manifest.mjs",
     "start": "next start",
     "lint": "next lint",
     "seed:books": "tsx --env-file=.env.local scripts/seed-books.ts",
@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "backfill:books": "tsx --env-file=.env.local scripts/backfill-metadata.ts",
     "backfill:covers": "tsx --env-file=.env.local scripts/backfill-covers.ts",
-    "build:passages": "tsx --env-file=.env.local scripts/build-passages.ts"
+    "build:passages": "tsx --env-file=.env.local scripts/build-passages.ts",
+    "check:manifest": "node scripts/check-client-manifest.mjs"
   },
   "repository": {
     "type": "git",

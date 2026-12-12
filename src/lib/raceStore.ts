@@ -1,6 +1,7 @@
 // Race results kept in this browser (races aren't saved to an account yet)
 
 import type { RaceTotals } from '@/lib/progression'
+import type { Passage } from '@/lib/race'
 import { deviceStorageAllowed } from '@/lib/consent'
 
 export const RACE_STORE_KEY = 'bt_race'
@@ -47,4 +48,14 @@ export function dailyIndex(date: string, count: number): number {
   let h = 2166136261
   for (const ch of date) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
   return (h >>> 0) % Math.max(1, count)
+}
+
+/** Daily challenges are whole passages of at least this many words */
+export const DAILY_MIN_WORDS = 50
+
+/** Today's challenge: the same full-length passage for everyone */
+export function dailyPassage(passages: Passage[], date: string): Passage {
+  const long = passages.filter((p) => p.text.split(' ').length >= DAILY_MIN_WORDS)
+  const pool = long.length > 0 ? long : passages
+  return pool[dailyIndex(date, pool.length)]
 }

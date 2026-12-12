@@ -9,7 +9,9 @@
 // around it without reading the whole book.
 // ============================================================================
 
-export const PAGE_CHARS = 1300
+import { PAGE_CHARS } from '@/lib/text'
+
+export { PAGE_CHARS }
 const SNAP = 320
 
 export interface Page {

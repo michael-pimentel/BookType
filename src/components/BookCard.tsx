@@ -1,11 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { formatNumber } from '@/lib/text'
+import { formatNumber, PAGE_CHARS } from '@/lib/text'
 import { GENRE_LABELS } from '@/lib/genres'
 import { cn } from '@/lib/utils'
 import { BookDetail } from '@/components/BookDetail'
-import { PAGE_CHARS } from '@/lib/pages'
 import { Check, Lock } from 'lucide-react'
 
 export interface BookCardData {

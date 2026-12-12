@@ -5,6 +5,14 @@
 
 import { stripTags } from '@/lib/tags'
 
+/**
+ * Characters on a typing page (about 260 words). Lives here rather than in
+ * lib/pages so the library cards don't import lib/pages: sharing that module
+ * between the cards and the typing page made Next.js leave the typing page
+ * out of its client manifest, and every book page failed to load.
+ */
+export const PAGE_CHARS = 1300
+
 /** Characters (as typed) that count as a match for a given book character. */
 const FOLD_MAP: Record<string, string> = {
   '\u2018': "'", '\u2019': "'", '\u201A': "'", '\u201B': "'", '\u2032': "'", '`': "'", '\u00B4': "'",

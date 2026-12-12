@@ -39,7 +39,7 @@ export function RaceExtras({ saved, daily, onRaceDaily }: { saved: RaceSaved; da
           <>
             <p className="line-clamp-3 font-book text-sm leading-relaxed text-foreground/80">&ldquo;{daily.text.slice(0, 160)}…&rdquo;</p>
             <p className="mt-2 text-xs text-muted-foreground">
-              {daily.title} · {daily.author}
+              {daily.title} · {daily.author} · {daily.text.split(' ').length} words
             </p>
             <div className="mt-auto flex items-center justify-between gap-2 pt-4">
               <span className="text-xs tabular-nums text-muted-foreground">
