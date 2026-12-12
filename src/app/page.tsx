@@ -173,12 +173,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <footer className="border-t bg-card">
-        <div className="container mx-auto flex flex-col items-center justify-between gap-2 px-4 py-6 text-sm text-muted-foreground sm:flex-row">
-          <span>© {new Date().getFullYear()} BookType</span>
-          <span>Books courtesy of Project Gutenberg</span>
-        </div>
-      </footer>
     </div>
   )
 }

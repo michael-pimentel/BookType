@@ -52,6 +52,9 @@ export default function SettingsPage() {
     return <div className="flex min-h-[50vh] items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
   }
 
+  const providers = (user.app_metadata?.providers as string[] | undefined) ?? [user.app_metadata?.provider as string]
+  const usesGoogle = providers.includes('google')
+
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     setProfileError('')
@@ -176,7 +179,15 @@ export default function SettingsPage() {
         <Card>
           <CardHeader>
             <CardTitle>Password</CardTitle>
-            <CardDescription>Signed in as {user.email}</CardDescription>
+            <CardDescription>
+              Signed in as {user.email}
+              {usesGoogle && (
+                <>
+                  {' '}with Google. Set a password to also sign in with this email and password, for example on a
+                  computer that isn&apos;t signed in to your Google account.
+                </>
+              )}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={changePassword} className="space-y-4">

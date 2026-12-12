@@ -235,3 +235,45 @@ describe('typing what a person would type', () => {
     }
   })
 })
+
+describe('editorial tags', () => {
+  const book = (text: string, startPos = 0) => new TypingEngine({ text, offset: 0, total: text.length, startPos })
+  const typeAll = (e: TypingEngine, s: string) => {
+    for (const ch of s) e.insert(ch, 0)
+    return e
+  }
+
+  it('steps over [Illustration] lines, footnote marks and page numbers', () => {
+    const e = typeAll(book('He ran.\n[Illustration: A dog]\nThe end [12] came {3} soon.'), 'He ran.\nThe end came soon.')
+    expect(e.finished).toBe(true)
+    expect(e.stats().errors).toBe(0)
+    // Tags don't count as typing
+    expect(e.stats().charsTyped).toBe('He ran.\nThe end came soon.'.length)
+  })
+
+  it('skips a tag right where a session starts', () => {
+    const e = book('[Illustration]\nOnce upon')
+    expect(e.cursor).toBe(15)
+    expect(e.isTag(0)).toBe(true)
+    typeAll(e, 'Once upon')
+    expect(e.finished).toBe(true)
+  })
+
+  it('backspace takes the tag back with the character before it, and retyping skips it again', () => {
+    const e = typeAll(book('so [1] it'), 'so ')
+    expect(e.cursor).toBe(7)
+    e.backspace(0)
+    expect(e.cursor).toBe(2)
+    typeAll(e, ' it')
+    expect(e.finished).toBe(true)
+    expect(e.stats().errors).toBe(0)
+  })
+
+  it('waits for the rest of a tag that is still loading', () => {
+    const e = new TypingEngine({ text: 'a [Illustr', offset: 0, total: 30, startPos: 0 })
+    typeAll(e, 'a ')
+    expect(e.cursor).toBe(2)
+    e.appendText('ation] b and more text..')
+    expect(e.cursor).toBe(17)
+  })
+})

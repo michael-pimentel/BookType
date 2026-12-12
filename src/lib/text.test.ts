@@ -66,3 +66,9 @@ describe('characters a keyboard cannot type', () => {
     expect(charsMatch('9', '(')).toBe(false)
   })
 })
+
+describe('normalizeBookText leaves out editorial tags', () => {
+  it('drops illustrations and footnote marks', () => {
+    expect(normalizeBookText('He ran.\n\n[Illustration: A dog\nrunning]\n\nThe end [12] came.')).toBe('He ran.\nThe end came.')
+  })
+})

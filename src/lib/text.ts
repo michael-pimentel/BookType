@@ -3,6 +3,8 @@
 // (the typing engine). Kept dependency-free so it runs anywhere.
 // ============================================================================
 
+import { stripTags } from '@/lib/tags'
+
 /** Characters (as typed) that count as a match for a given book character. */
 const FOLD_MAP: Record<string, string> = {
   '\u2018': "'", '\u2019': "'", '\u201A': "'", '\u201B': "'", '\u2032': "'", '`': "'", '\u00B4': "'",
@@ -93,7 +95,9 @@ export function normalizeBookText(raw: string): string {
     .map((p) => p.replace(/_([^_]+)_/g, '$1'))
     .filter((p) => p.length > 0)
 
-  return paragraphs.join('\n')
+  // Leave out [Illustration], [12], {3}, [Footnote: ...] and similar (on the
+  // joined text, so a footnote running over several paragraphs goes too)
+  return stripTags(paragraphs.join('\n')).replace(/^\n+|\n+$/g, '')
 }
 
 /** Strip the Project Gutenberg licence header and footer from a raw .txt. */

@@ -22,6 +22,9 @@
 //   * Ligatures can be typed as two letters: "ae" for æ, "oe" for œ, "ss" for ß.
 //   * Gutenberg's _italic_ underscores don't have to be typed: typing the
 //     next character steps over them (they count as skipped, like Tab).
+//   * Editorial tags ([Illustration], [12], {3}, [Footnote: ...]) are
+//     stepped over as soon as the caret reaches them (see lib/tags.ts), and
+//     Backspace takes them back together with the character before them.
 //
 // Stats (standard definitions)
 //   * keystrokes          every character key (Backspace is not a keystroke)
@@ -35,6 +38,7 @@
 // ============================================================================
 
 import { charsMatch } from '@/lib/text'
+import { tagLengthAt } from '@/lib/tags'
 
 /** Ligature -> the letter that may follow its first letter when typed as two */
 const LIGATURE_SECOND: Record<string, string> = { 'æ': 'e', 'Æ': 'e', 'œ': 'e', 'Œ': 'e', 'ß': 's' }
@@ -88,6 +92,8 @@ export class TypingEngine {
   private buffer: string[] = []
   /** Parallel to buffer: true where the character was skipped with Tab */
   private skipFlags: boolean[] = []
+  /** Parallel to buffer: true where the character is part of a skipped tag */
+  private tagFlags: boolean[] = []
   private skippedCount = 0
   private _ignoreCase: boolean
   private firstError = -1 // index into buffer, -1 = none
@@ -112,6 +118,7 @@ export class TypingEngine {
     this.total = init.total
     this.startPos = init.startPos
     this._ignoreCase = !!init.ignoreCase
+    this.skipTags()
   }
 
   // ---- matching -----------------------------------------------------------
@@ -169,6 +176,7 @@ export class TypingEngine {
 
   appendText(chunk: string) {
     this.text += chunk
+    this.skipTags() // a tag cut off at the old end may be complete now
   }
 
   /** Book character at a position, or undefined if not loaded */
@@ -208,6 +216,11 @@ export class TypingEngine {
     return expected === undefined || !this.matches(this.buffer[i], expected, pos)
   }
 
+  /** True if the character at `pos` is part of an editorial tag that was stepped over */
+  isTag(pos: number): boolean {
+    return !!this.tagFlags[pos - this.startPos]
+  }
+
   /** True if the character at `pos` was skipped with Tab this session */
   isSkipped(pos: number): boolean {
     return !!this.skipFlags[pos - this.startPos]
@@ -219,6 +232,22 @@ export class TypingEngine {
   }
 
   // ---- input --------------------------------------------------------------
+
+  /** Step over editorial tags at the caret (only while there's no mistake) */
+  private skipTags() {
+    while (this.firstError === -1 && this.cursor < this.total) {
+      const i = this.cursor - this.offset
+      const n = tagLengthAt(this.text, i, this.charAt(this.cursor - 1))
+      // Only when the whole tag is loaded (it ends before the loaded text does)
+      if (!n || i + n > this.text.length || (i + n === this.text.length && !this.fullyLoaded)) return
+      for (let k = 0; k < n; k++) {
+        this.buffer.push(this.text[i + k])
+        this.skipFlags.push(true)
+        this.tagFlags.push(true)
+        this.skippedCount++
+      }
+    }
+  }
 
   private tick(now: number) {
     if (this.lastActionAt !== null) {
@@ -236,6 +265,8 @@ export class TypingEngine {
   insert(ch: string, now: number): InsertResult {
     if (this.cursor >= this.total) return 'end'
     if (this.blocked) return 'blocked'
+    this.skipTags()
+    if (this.cursor >= this.total) return 'end'
     let expected = this.charAt(this.cursor)
     if (expected === undefined) return 'need-text'
 
@@ -253,6 +284,7 @@ export class TypingEngine {
     while (OPTIONAL.has(expected) && ch !== expected && this.firstError === -1) {
       this.buffer.push(expected)
       this.skipFlags.push(true)
+      this.tagFlags.push(false)
       this.skippedCount++
       expected = this.charAt(this.cursor)
       if (expected === undefined || this.cursor >= this.total) {
@@ -264,6 +296,7 @@ export class TypingEngine {
     const idx = this.buffer.length
     this.buffer.push(ch)
     this.skipFlags.push(false)
+    this.tagFlags.push(false)
     this.keystrokes++
 
     if (this.matches(ch, expected, this.cursor - 1)) {
@@ -271,6 +304,7 @@ export class TypingEngine {
       this.correctKeystrokes++
       this.correctTimes.push(this.activeMs)
       if (this.correctTimes.length > 400) this.correctTimes.splice(0, 200)
+      this.skipTags()
     } else {
       this.errors++
       this.wrongCount++
@@ -283,13 +317,22 @@ export class TypingEngine {
     if (this.buffer.length === 0) return false
     this.ligatureTail = null
     this.tick(now)
+    // A tag that was stepped over goes back with the character before it
+    while (this.tagFlags[this.buffer.length - 1]) this.popOne()
+    if (this.buffer.length > 0) this.popOne()
+    // Took back a mistake typed over a tag: step over the tag again
+    this.skipTags()
+    return true
+  }
+
+  private popOne() {
     const idx = this.buffer.length - 1
     if (this.isWrong(this.startPos + idx)) this.wrongCount--
     if (this.skipFlags[idx]) this.skippedCount--
     this.buffer.pop()
     this.skipFlags.pop()
+    this.tagFlags.pop()
     if (this.firstError === idx) this.firstError = -1
-    return true
   }
 
   /** Ctrl/Alt+Backspace: delete back to the start of the current word */
@@ -340,8 +383,10 @@ export class TypingEngine {
     for (let p = this.cursor; this.buffer.length < pos - this.startPos; p++) {
       this.buffer.push(this.charAt(p)!)
       this.skipFlags.push(true)
+      this.tagFlags.push(false)
       this.skippedCount++
     }
+    this.skipTags()
     return 'ok'
   }
 

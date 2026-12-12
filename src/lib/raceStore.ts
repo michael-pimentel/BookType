@@ -1,6 +1,7 @@
 // Race results kept in this browser (races aren't saved to an account yet)
 
 import type { RaceTotals } from '@/lib/progression'
+import { deviceStorageAllowed } from '@/lib/consent'
 
 export const RACE_STORE_KEY = 'bt_race'
 
@@ -27,6 +28,7 @@ export function readRaceSaved(): RaceSaved {
 }
 
 export function writeRaceSaved(s: RaceSaved) {
+  if (!deviceStorageAllowed()) return // turned off in cookie preferences
   try {
     localStorage.setItem(RACE_STORE_KEY, JSON.stringify(s))
   } catch {}

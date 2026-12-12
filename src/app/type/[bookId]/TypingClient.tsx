@@ -34,6 +34,7 @@ import { formatDuration, formatNumber } from '@/lib/text'
 import { useToast } from '@/hooks/use-toast'
 import { clearGuestPosition, saveGuestPosition } from '@/lib/guestProgress'
 import { cn } from '@/lib/utils'
+import { tagMask } from '@/lib/tags'
 import { DailyGoal, LevelProgress } from '@/components/Progression'
 import { liveTotals, xpFrom, XP_PER_BOOK, type ReaderSnapshot } from '@/lib/progression'
 import { useProgressToasts } from '@/hooks/useProgressToasts'
@@ -510,6 +511,7 @@ export default function TypingClient({
 
     for (let p = windowStart; p < Math.min(cursor, windowEnd); p++) {
       const ch = e.charAt(p) ?? ''
+      if (e.isTag(p)) continue // [Illustration], [12]... stepped over and hidden
       if (p < muteBefore) {
         push(ch, 'todo') // the title page and contents they skipped
       } else if (e.isWrong(p)) {
@@ -531,7 +533,12 @@ export default function TypingClient({
       )
     }
     if (cursor + 1 < windowEnd) {
-      out.push(<span key="rest" className="todo">{renderText(e.slice(cursor + 1, windowEnd))}</span>)
+      // Leave out the tags ahead too, so the text reads as it will be typed
+      const rest = e.slice(cursor + 1, windowEnd)
+      const mask = tagMask(rest, e.charAt(cursor))
+      let shown = ''
+      for (let i = 0; i < rest.length; i++) if (!mask[i]) shown += rest[i]
+      out.push(<span key="rest" className="todo">{renderText(shown)}</span>)
     }
     return out
     // engine is mutable; cursor/version changes drive this

@@ -2,6 +2,8 @@
 // the right page straight away, and so it carries over when they sign up.
 // Holds the most recent MAX_BOOKS books only (cookies are small).
 
+import { deviceStorageAllowed } from '@/lib/consent'
+
 export const GUEST_COOKIE = 'bt_guest_pos'
 const MAX_BOOKS = 20
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -40,6 +42,7 @@ export function readGuestPositions(): GuestPositions {
 
 /** Browser only. Remembers a guest's place for a year. */
 export function saveGuestPosition(bookId: string, position: number) {
+  if (!deviceStorageAllowed()) return // turned off in cookie preferences
   const next = withGuestPosition(readGuestPositions(), bookId, position)
   const secure = location.protocol === 'https:' ? '; Secure' : ''
   document.cookie = `${GUEST_COOKIE}=${encodeURIComponent(JSON.stringify(next))}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`

@@ -16,7 +16,8 @@ const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH !== 'false'
 const USERNAME_RE = /^[A-Za-z0-9_]{3,30}$/
 
 function friendlyError(message: string): string {
-  if (/invalid login credentials/i.test(message)) return 'Wrong email or password.'
+  if (/invalid login credentials/i.test(message))
+    return 'Wrong email or password. If you signed up with Google, use "Continue with Google" below (you can pick any Google account), or use "Forgot password?" to set a password for this email.'
   if (/already registered|already exists/i.test(message)) return 'An account with this email already exists. Try signing in.'
   if (/email not confirmed/i.test(message)) return 'Please confirm your email first. Check your inbox for the link.'
   if (/rate limit|too many/i.test(message)) return 'Too many attempts. Please wait a minute and try again.'
@@ -106,7 +107,12 @@ export function AuthForm({ initialMode = 'signin', next = '/library' }: { initia
     setLoading(true)
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: callbackUrl(next) },
+      options: {
+        redirectTo: callbackUrl(next),
+        // Always show Google's account picker, so you can choose a different
+        // account (or "Use another account") on a shared or borrowed computer
+        queryParams: { prompt: 'select_account' },
+      },
     })
     if (error) {
       setError(friendlyError(error.message))
@@ -229,6 +235,14 @@ export function AuthForm({ initialMode = 'signin', next = '/library' }: { initia
             Continue with Google
           </Button>
         </>
+      )}
+
+      {mode !== 'forgot' && (
+        <p className="text-center text-xs text-muted-foreground">
+          By continuing, you agree to the{' '}
+          <Link href="/terms" className="underline hover:text-foreground">Terms</Link> and{' '}
+          <Link href="/privacy" className="underline hover:text-foreground">Privacy policy</Link>, and confirm you are 13 or older.
+        </p>
       )}
 
       <p className="text-center text-sm text-muted-foreground">

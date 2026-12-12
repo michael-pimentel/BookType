@@ -5,6 +5,8 @@ import { Providers } from '@/components/Providers'
 import Header from '@/components/Header'
 import { getServerUser } from '@/lib/supabase-server'
 import { siteUrl } from '@/lib/env'
+import { SiteFooter } from '@/components/legal/SiteFooter'
+import { CookieNotice } from '@/components/legal/CookieNotice'
 import { themeScript } from '@/lib/theme'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans' })
@@ -44,6 +46,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <Providers initialUser={user}>
           <Header />
           <main className="pt-16">{children}</main>
+          <SiteFooter />
+          <CookieNotice />
         </Providers>
       </body>
     </html>

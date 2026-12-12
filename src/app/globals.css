@@ -191,3 +191,16 @@
   0%, 100% { opacity: 1; }
   50% { opacity: 0; }
 }
+
+/* Legal pages (privacy, terms, cookies) */
+@layer components {
+  .legal { @apply space-y-4 leading-relaxed text-foreground/90; }
+  .legal h2 { @apply pt-6 font-book text-2xl font-semibold tracking-tight text-foreground; }
+  .legal h3 { @apply pt-2 font-semibold text-foreground; }
+  .legal ul { @apply list-disc space-y-1.5 pl-6; }
+  .legal a { @apply text-primary underline underline-offset-2; }
+  .legal table { @apply w-full text-left text-sm; }
+  .legal th { @apply border-b py-2 pr-4 font-medium text-foreground; }
+  .legal td { @apply border-b py-2 pr-4 align-top; }
+  .legal code { @apply rounded bg-muted px-1 py-0.5 text-xs; }
+}
