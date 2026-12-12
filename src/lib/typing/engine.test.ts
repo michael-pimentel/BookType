@@ -292,3 +292,15 @@ describe('combo', () => {
     expect(e.bestCombo).toBe(3)
   })
 })
+
+describe('key counts', () => {
+  it('counts right and wrong presses per key, grouped as typed', () => {
+    const text = 'Ee e\nx'
+    const e = new TypingEngine({ text, offset: 0, total: text.length, startPos: 0 })
+    for (const ch of 'Eq') e.insert(ch, 0)
+    e.backspace(0)
+    for (const ch of 'e e\nx') e.insert(ch, 0)
+    expect(e.drainKeyCounts()).toEqual({ e: [3, 1], ' ': [2, 0], x: [1, 0] })
+    expect(e.drainKeyCounts()).toEqual({})
+  })
+})

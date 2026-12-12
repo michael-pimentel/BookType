@@ -14,7 +14,7 @@ import { supabase } from '@/lib/supabase'
 import { formatDuration, formatNumber } from '@/lib/text'
 import { useToast } from '@/hooks/use-toast'
 import { num, type ActivityDay, type FriendRow, type Profile, type UserBook, type UserStats } from '@/types'
-import { BookOpen, CheckCircle2, Clock, Flame, Gauge, Loader2, Settings, Target, UserCheck, UserMinus, UserPlus, Users, Zap } from 'lucide-react'
+import { BookOpen, CheckCircle2, Clock, Flame, Gauge, Loader2, Settings, Sparkles, Target, UserCheck, UserMinus, UserPlus, Users, Zap } from 'lucide-react'
 
 interface Props {
   profile: Profile
@@ -24,12 +24,13 @@ interface Props {
   activity: ActivityDay[]
   streak: number
   totals: ReaderTotals
+  premium: boolean
   friendsCount: number
   friendship: FriendRow | null
   viewerId: string | null
 }
 
-export default function ProfileClient({ profile, stats, weekStats, books, activity, streak, totals, friendsCount, friendship, viewerId }: Props) {
+export default function ProfileClient({ profile, stats, weekStats, books, activity, streak, totals, premium, friendsCount, friendship, viewerId }: Props) {
   const isMe = viewerId === profile.id
   // Races are kept in this browser, so only your own show up
   const [races, setRaces] = useState<Badge[]>([])
@@ -53,7 +54,14 @@ export default function ProfileClient({ profile, stats, weekStats, books, activi
           <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center">
             <UserAvatar name={name} url={profile.avatar_url} className="h-20 w-20 text-xl" />
             <div className="min-w-0 flex-1">
-              <h1 className="truncate font-book font-semibold text-3xl tracking-tight text-foreground">{name}</h1>
+              <h1 className="flex items-center gap-2 font-book font-semibold text-3xl tracking-tight text-foreground">
+                <span className="truncate">{name}</span>
+                {premium && (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-sans text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    <Sparkles className="h-3 w-3" /> Premium
+                  </span>
+                )}
+              </h1>
               <p className="text-muted-foreground">@{profile.username}</p>
               {profile.bio && <p className="mt-2 text-sm text-foreground/80">{profile.bio}</p>}
               <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">

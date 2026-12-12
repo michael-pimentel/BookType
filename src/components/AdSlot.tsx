@@ -6,6 +6,7 @@
 
 import { useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/contexts/AuthContext'
 
 import { ADSENSE_CLIENT } from '@/lib/site'
 
@@ -17,14 +18,16 @@ declare global {
 
 export function AdSlot({ slot, className }: { slot: string | undefined; className?: string }) {
   const pushed = useRef(false)
+  const { premium } = useAuth()
   useEffect(() => {
-    if (!ADSENSE_CLIENT || !slot || pushed.current) return
+    if (!ADSENSE_CLIENT || !slot || pushed.current || premium) return
     pushed.current = true
     try {
       ;(window.adsbygoogle = window.adsbygoogle || []).push({})
     } catch {}
-  }, [slot])
-  if (!ADSENSE_CLIENT || !slot) return null
+  }, [slot, premium])
+  // Premium members never see ads
+  if (!ADSENSE_CLIENT || !slot || premium) return null
   return (
     <div className={cn('overflow-hidden', className)}>
       <p className="mb-1 text-[10px] uppercase tracking-wider text-muted-foreground/70">Advertisement</p>

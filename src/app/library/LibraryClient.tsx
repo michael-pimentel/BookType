@@ -175,7 +175,7 @@ export default function LibraryClient({ signedIn, initialBooks, totalCount, shel
               {reader && (
                 <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
                   <LevelProgress xp={xpFrom(reader.totals)} compact />
-                  <DailyGoal words={reader.todayWords} streak={reader.streak} />
+                  <DailyGoal words={reader.todayWords} streak={reader.streak} frozen={reader.frozen} />
                 </div>
               )}
             </div>

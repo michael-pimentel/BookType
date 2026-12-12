@@ -32,7 +32,11 @@ export default function PrivacyPage() {
           Your place in each book, and numbers about each typing session: how far you got, keystrokes, mistakes,
           typing time and when it happened. We don&apos;t store the keys you press, only these totals.
         </li>
-        <li>Books you finish, and the friends you add.</li>
+        <li>
+          For each key, how often you typed it right and wrong each day (counts only, not what you typed). This powers
+          your mistake analysis and practice drills.
+        </li>
+        <li>Books you finish, the friends you add, and any streak freezes used.</li>
         <li>Books you upload. They are stored so you can type them, and only you can see them.</li>
       </ul>
       <h3>Without an account</h3>
@@ -52,6 +56,7 @@ export default function PrivacyPage() {
         <li>To run BookType: saving progress, working out your stats, levels and badges, and showing leaderboards and friends.</li>
         <li>To sign you in, and to send emails you ask for (confirming your address, resetting your password).</li>
         <li>To keep the service secure and stop abuse, such as automated typing on the leaderboards.</li>
+        <li>If you buy Premium: to know which features you have, and until when.</li>
       </ul>
       <p>We don&apos;t use your information for advertising, sell it, or use it to build a profile of you.</p>
 
@@ -68,6 +73,11 @@ export default function PrivacyPage() {
         <li><strong>Supabase</strong>: our database, login system and file storage.</li>
         <li><strong>Vercel</strong>: hosts the website.</li>
         <li><strong>Google</strong>: only if you choose &ldquo;Continue with Google&rdquo;.</li>
+        <li>
+          <strong>Lemon Squeezy</strong>: only if you buy Premium. They take the payment as the seller (merchant of
+          record) and handle receipts and sales tax under their own privacy policy. We receive your email address, your
+          plan and its status, never your card details.
+        </li>
       </ul>
       <p>
         We also look up book covers and descriptions from Open Library and texts from Project Gutenberg. Those requests come

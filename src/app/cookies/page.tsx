@@ -14,6 +14,7 @@ const ROWS: [string, string, string, string][] = [
   ['bt_invite (cookie)', 'Remembers who invited you so you become friends when you sign up', 'Essential', '14 days'],
   ['bt_theme (local storage)', 'Light or dark mode', 'Essential (your setting)', 'Until you clear it'],
   ['bt_typing_prefs (local storage)', 'Font, text size and capitals setting', 'Essential (your setting)', 'Until you clear it'],
+  ['bt_appearance (local storage)', 'Premium theme, caret, sounds and focus mode', 'Essential (your setting)', 'Until you clear it'],
   ['bt_consent (local storage)', 'Remembers your choice on this page', 'Essential', 'Until you clear it'],
   ['bt_guest_pos (cookie)', 'Your place in each book when you aren’t signed in', 'Optional', '1 year'],
   ['bt_race (local storage)', 'Your race history, best speed and race badges', 'Optional', 'Until you clear it'],

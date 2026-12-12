@@ -39,9 +39,13 @@ import { pageAt, pageCount } from '@/lib/pages'
 import { DailyGoal, LevelProgress } from '@/components/Progression'
 import { liveTotals, xpFrom, XP_PER_BOOK, type ReaderSnapshot } from '@/lib/progression'
 import { useProgressToasts } from '@/hooks/useProgressToasts'
+import { useKeyStatsSync } from '@/hooks/useKeyStatsSync'
+import { useAuth } from '@/contexts/AuthContext'
+import { CARETS, DEFAULT_APPEARANCE, effectiveAppearance, readAppearance, saveAppearance, SOUNDS, THEMES, type Appearance, type CaretId, type SoundId, type ThemeId } from '@/lib/appearance'
+import { playKey } from '@/lib/sounds'
 import {
   AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Cloud, CloudOff, FastForward, HardDrive, ListOrdered,
-  Flame, Loader2, Minus, Plus, RotateCcw, Settings2, Sparkles, Trophy, X,
+  Flame, Loader2, Lock, Minus, Plus, RotateCcw, Settings2, Sparkles, Trophy, X,
 } from 'lucide-react'
 
 interface Props {
@@ -67,7 +71,10 @@ const CHUNK = 60000
 // Start a new session row after a long break (only when there are no errors)
 const ROTATE_AFTER_MS = 30 * 60 * 1000
 
-type FontChoice = 'book' | 'mono'
+type FontChoice = 'book' | 'mono' | 'readable' | 'classic'
+/** Fonts that come with Premium */
+const PREMIUM_FONTS: FontChoice[] = ['readable', 'classic']
+const FONT_CLASS: Record<FontChoice, string> = { book: 'font-book', mono: 'font-mono', readable: 'font-readable', classic: 'font-classic' }
 interface Prefs { font: FontChoice; size: number; ignoreCase: boolean }
 // Text loaded before the caret when jumping to a chapter
 const LOOK_BEHIND = 2000
@@ -85,7 +92,7 @@ function readPrefs(): Prefs {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null')
     if (!saved) return fallback
     return {
-      font: saved.font === 'mono' ? 'mono' : 'book',
+      font: (['book', 'mono', 'readable', 'classic'] as FontChoice[]).includes(saved.font) ? saved.font : 'book',
       size: typeof saved.size === 'number' ? Math.min(Math.max(saved.size, 0), SIZES.length - 1) : 1,
       ignoreCase: saved.ignoreCase === true,
     }
@@ -103,6 +110,8 @@ export default function TypingClient({
   const engineRef = useRef<TypingEngine>(newEngine(initialText, offset, book.charCount, position))
   // Typing from earlier sittings on this page (the engine restarts after a long pause)
   const banked = useRef({ chars: 0, activeMs: 0 })
+  // Which keys you get right and wrong, for the mistake analysis (signed in only)
+  const flushKeys = useKeyStatsSync(!isGuest, () => engineRef.current.drainKeyCounts())
   const sessionIdRef = useRef<string>(crypto.randomUUID())
   const [, setVersion] = useState(0)
   const rerender = useCallback(() => setVersion((v) => v + 1), [])
@@ -115,6 +124,42 @@ export default function TypingClient({
   const [restarting, setRestarting] = useState(false)
   const [justFinished, setJustFinished] = useState(false)
   const [prefs, setPrefs] = useState<Prefs>({ font: 'book', size: 1, ignoreCase: false })
+  // Premium look and feel (themes, caret, sounds, focus mode)
+  const { premium } = useAuth()
+  const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE)
+  const look = effectiveAppearance(appearance, premium)
+  const soundRef = useRef(look.sound)
+  soundRef.current = look.sound
+  // Focus mode: fade everything but the text while typing; it comes back when
+  // you pause or move the mouse
+  const [typingNow, setTypingNow] = useState(false)
+  useEffect(() => {
+    if (!look.focusMode) return
+    let t: ReturnType<typeof setTimeout> | undefined
+    const onKey = () => {
+      setTypingNow(true)
+      clearTimeout(t)
+      t = setTimeout(() => setTypingNow(false), 2500)
+    }
+    const onMove = () => setTypingNow(false)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('mousemove', onMove)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('mousemove', onMove)
+    }
+  }, [look.focusMode])
+  useEffect(() => {
+    document.body.classList.toggle('focus-typing', look.focusMode && typingNow)
+    return () => document.body.classList.remove('focus-typing')
+  }, [look.focusMode, typingNow])
+  const updateAppearance = (a: Partial<Appearance>) =>
+    setAppearance((prev) => {
+      const next = { ...prev, ...a }
+      saveAppearance(next)
+      return next
+    })
   const [jumping, setJumping] = useState(false)
   const [frontMatterDismissed, setFrontMatterDismissed] = useState(false)
   const [startReady, setStartReady] = useState(!pendingStart)
@@ -134,6 +179,7 @@ export default function TypingClient({
   // ---- preferences ---------------------------------------------------------
   useEffect(() => {
     setPrefs(readPrefs())
+    setAppearance(readAppearance())
   }, [])
   // Case sensitivity lives in the engine; re-checks what's already typed
   useEffect(() => {
@@ -263,6 +309,7 @@ export default function TypingClient({
       const e = engineRef.current
       if (e.keystrokes > 0 && e.idleFor(now) > ROTATE_AFTER_MS && e.cursor === e.verified && !isGuest) {
         void flush()
+        flushKeys()
         // Keep what this sitting added to XP and the daily goal
         const st = e.stats()
         banked.current = { chars: banked.current.chars + st.charsTyped, activeMs: banked.current.activeMs + st.activeMs }
@@ -271,7 +318,7 @@ export default function TypingClient({
         resetSession()
       }
     },
-    [isGuest, flush, resetSession]
+    [isGuest, flush, resetSession, flushKeys]
   )
 
   const typeChars = useCallback(
@@ -281,9 +328,12 @@ export default function TypingClient({
       const e = engineRef.current
       let changed = false
       for (const ch of chars) {
+        const errorsBefore = e.errors
         const r = e.insert(ch, now)
-        if (r === 'ok') changed = true
-        else break
+        if (r === 'ok') {
+          changed = true
+          playKey(soundRef.current, e.errors === errorsBefore)
+        } else break
       }
       if (changed) afterInput()
       else if (e.blocked) rerender()
@@ -607,7 +657,7 @@ export default function TypingClient({
   const remainingWords = Math.max(0, Math.round((book.charCount - engine.verified) / 5))
   const etaMs = stats.wpm ? (remainingWords / stats.wpm) * 60000 : null
 
-  const fontClass = prefs.font === 'mono' ? 'font-mono' : 'font-book'
+  const fontClass = FONT_CLASS[!premium && PREMIUM_FONTS.includes(prefs.font) ? 'book' : prefs.font]
 
   const chapterIdx = chapterIndexAt(chapters, engine.verified)
   const chapter = chapterIdx >= 0 ? chapters[chapterIdx] : null
@@ -638,7 +688,7 @@ export default function TypingClient({
     <div className="min-h-[calc(100vh-4rem)]">
       <div className="container mx-auto max-w-6xl px-4 py-6">
         {/* Title row */}
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div data-focus-hide className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
             <Link href="/library" className="mb-1 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
               <ArrowLeft className="mr-1 h-4 w-4" /> Library
@@ -659,6 +709,9 @@ export default function TypingClient({
               canRestart={engine.verified > 0 || engine.keystrokes > 0}
               onRestart={() => setConfirmRestart(true)}
               onClosed={focusInput}
+              premium={premium}
+              appearance={appearance}
+              onAppearance={updateAppearance}
             />
           </div>
         </div>
@@ -690,7 +743,7 @@ export default function TypingClient({
         )}
 
         {/* Stats and progress */}
-        <div className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div data-focus-hide className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
           <div className="flex items-baseline gap-x-5 gap-y-1 tabular-nums">
             <span title={`Net words per minute this session${stats.recentWpm !== null ? ` · ${Math.round(stats.recentWpm)} over the last few seconds` : ''}`}>
               <span className="text-3xl font-semibold text-primary">{stats.wpm === null ? '–' : Math.round(stats.wpm)}</span>
@@ -712,7 +765,7 @@ export default function TypingClient({
           <div className="flex flex-col items-end gap-1 text-right text-xs text-muted-foreground">
             {live && (
               <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
-                <DailyGoal words={live.todayWords} streak={live.streak} />
+                <DailyGoal words={live.todayWords} streak={live.streak} frozen={reader?.frozen} />
                 <LevelProgress xp={liveXp} compact />
               </span>
             )}
@@ -722,7 +775,7 @@ export default function TypingClient({
         <div className="mb-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
           <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.min(pct, 100)}%` }} />
         </div>
-        <p className="mb-4 truncate text-xs text-muted-foreground">
+        <p data-focus-hide className="mb-4 truncate text-xs text-muted-foreground">
           {chapter && (
             <span className="text-foreground">
               {chapter.t.length > 48 ? `${chapter.t.slice(0, 48)}…` : chapter.t}
@@ -765,6 +818,8 @@ export default function TypingClient({
             />
             <div
               ref={boxRef}
+              data-theme={look.theme === 'default' ? undefined : look.theme}
+              data-caret={look.caret}
               onMouseDown={keepFocus}
               className={cn(
                 'typing-box relative max-h-[70vh] min-h-[320px] cursor-text select-none overflow-y-auto whitespace-pre-wrap break-words rounded-2xl border bg-card px-6 py-6 leading-[1.95] shadow-sm sm:px-12',
@@ -797,7 +852,7 @@ export default function TypingClient({
                 blocked={engine.blocked}
               />
             )}
-            <p className="mt-3 text-center text-xs text-muted-foreground">
+            <p data-focus-hide className="mt-3 text-center text-xs text-muted-foreground">
               <kbd className="kbd">Tab</kbd> skips a word · <kbd className="kbd">Enter</kbd> or <kbd className="kbd">Space</kbd> at{' '}
               <span className="font-mono">↵</span> · <kbd className="kbd">Backspace</kbd> fixes mistakes · accents and curly quotes
               match their plain keys
@@ -913,11 +968,18 @@ function SaveIndicator({ status, guest, bookId }: { status: SyncStatus; guest: b
 }
 
 function SettingsMenu({
-  prefs, onChange, canRestart, onRestart, onClosed,
+  prefs, onChange, canRestart, onRestart, onClosed, premium, appearance, onAppearance,
 }: {
   prefs: Prefs; onChange: (p: Partial<Prefs>) => void; canRestart: boolean; onRestart: () => void; onClosed: () => void
+  premium: boolean; appearance: Appearance; onAppearance: (a: Partial<Appearance>) => void
 }) {
   const keepOpen = (e: Event) => e.preventDefault()
+  // Premium options: free members are taken to the Premium page instead
+  const gated = (apply: () => void) => {
+    if (premium) apply()
+    else window.location.href = '/premium'
+  }
+  const lock = !premium && <Lock className="ml-auto h-3 w-3 text-amber-500" aria-label="Premium" />
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -938,9 +1000,18 @@ function SettingsMenu({
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Font</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={prefs.font} onValueChange={(v) => onChange({ font: v === 'mono' ? 'mono' : 'book' })}>
+        <DropdownMenuRadioGroup
+          value={!premium && PREMIUM_FONTS.includes(prefs.font) ? 'book' : prefs.font}
+          onValueChange={(v) => {
+            const font = v as FontChoice
+            if (PREMIUM_FONTS.includes(font)) gated(() => onChange({ font }))
+            else onChange({ font })
+          }}
+        >
           <DropdownMenuRadioItem value="book" onSelect={keepOpen} className="font-book">Book (serif)</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="mono" onSelect={keepOpen} className="font-mono">Monospace</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="classic" onSelect={keepOpen} className="font-classic">Classic (Garamond) {lock}</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="readable" onSelect={keepOpen} className="font-readable">Easy reading {lock}</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <div className="flex items-center justify-between px-2 py-1 text-sm">
@@ -953,6 +1024,31 @@ function SettingsMenu({
               onClick={() => onChange({ size: prefs.size + 1 })}><Plus className="h-3.5 w-3.5" /></Button>
           </span>
         </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
+          <Sparkles className="h-3 w-3 text-amber-500" /> Premium
+        </DropdownMenuLabel>
+        <MenuChoice label="Theme" value={premium ? appearance.theme : 'default'} options={THEMES} onPick={(v) => gated(() => onAppearance({ theme: v as ThemeId }))} locked={!premium} />
+        <MenuChoice label="Caret" value={premium ? appearance.caret : 'line'} options={CARETS} onPick={(v) => gated(() => onAppearance({ caret: v as CaretId }))} locked={!premium} />
+        <MenuChoice
+          label="Sounds"
+          value={premium ? appearance.sound : 'off'}
+          options={SOUNDS}
+          onPick={(v) =>
+            gated(() => {
+              onAppearance({ sound: v as SoundId })
+              playKey(v as SoundId, true) // a preview (this click also unlocks audio)
+            })
+          }
+          locked={!premium}
+        />
+        <DropdownMenuCheckboxItem
+          checked={premium && appearance.focusMode}
+          onSelect={keepOpen}
+          onCheckedChange={(v) => gated(() => onAppearance({ focusMode: v === true }))}
+        >
+          Focus mode {lock}
+        </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={!canRestart} onSelect={onRestart}>
           <RotateCcw className="h-4 w-4" /> Start the book over
@@ -1024,6 +1120,31 @@ function PageDoneBadge({ done }: { done: PageDone }) {
       {done.wpm !== null && <span className="tabular-nums">· {Math.round(done.wpm)} wpm</span>}
       {!done.perfect && <span className="tabular-nums">· {done.accuracy.toFixed(0)}%</span>}
     </span>
+  )
+}
+
+/** A compact "Label: [choice]" row that cycles through the options when clicked */
+function MenuChoice({
+  label, value, options, onPick, locked,
+}: {
+  label: string; value: string; options: Record<string, string>; onPick: (v: string) => void; locked: boolean
+}) {
+  const ids = Object.keys(options)
+  const next = ids[(ids.indexOf(value) + 1) % ids.length]
+  return (
+    <DropdownMenuItem
+      onSelect={(e) => {
+        e.preventDefault()
+        onPick(next)
+      }}
+      title={locked ? 'Premium' : `Click for ${options[next]}`}
+    >
+      <span>{label}</span>
+      <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+        {options[value]}
+        {locked && <Lock className="h-3 w-3 text-amber-500" aria-label="Premium" />}
+      </span>
+    </DropdownMenuItem>
   )
 }
 

@@ -2,7 +2,7 @@
 
 // Levels, badges and the daily goal (see src/lib/progression.ts)
 
-import { BookCheck, BookOpen, Flag, Flame, Lock, Target, Zap, type LucideIcon } from 'lucide-react'
+import { BookCheck, BookOpen, Flag, Flame, Lock, Snowflake, Target, Zap, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { DAILY_GOAL_WORDS, levelFor, type Badge, type BadgeGroup } from '@/lib/progression'
 
@@ -70,7 +70,7 @@ export function LevelProgress({ xp, compact = false }: { xp: number; compact?: b
 }
 
 /** Today's words against the daily goal, with the streak */
-export function DailyGoal({ words, streak, goal = DAILY_GOAL_WORDS }: { words: number; streak: number; goal?: number }) {
+export function DailyGoal({ words, streak, frozen = 0, goal = DAILY_GOAL_WORDS }: { words: number; streak: number; frozen?: number; goal?: number }) {
   const met = words >= goal
   return (
     <span className="flex items-center gap-2" title={met ? 'Daily goal met. Come back tomorrow to keep your streak.' : `Type ${fmt(goal)} words a day. Typing any day keeps your streak going.`}>
@@ -82,6 +82,14 @@ export function DailyGoal({ words, streak, goal = DAILY_GOAL_WORDS }: { words: n
           <Flame className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="tabular-nums">{streak}</span>
           <span className="sr-only">day streak</span>
+        </span>
+      )}
+      {frozen > 0 && (
+        <span
+          className="flex items-center gap-0.5 text-sky-600 dark:text-sky-400"
+          title={`A streak freeze covered ${frozen === 1 ? 'the day' : `${frozen} days`} you missed, so your streak carries on.`}
+        >
+          <Snowflake className="h-3.5 w-3.5" aria-hidden="true" /> saved
         </span>
       )}
     </span>

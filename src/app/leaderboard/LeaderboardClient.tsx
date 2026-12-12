@@ -10,6 +10,7 @@ import { formatNumber } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { num, type LeaderboardMetric, type LeaderboardRange, type LeaderboardRow } from '@/types'
 import { LeaderboardSidebar } from './LeaderboardSidebar'
+import { PremiumMark } from '@/components/PremiumMark'
 import { Crown, Loader2, Medal, Trophy } from 'lucide-react'
 
 const METRICS: { id: LeaderboardMetric; label: string; help: string }[] = [
@@ -55,6 +56,16 @@ export default function LeaderboardClient({
       cancelled = true
     }
   }, [metric, range, friendsOnly])
+
+  // Premium members get a small mark next to their name
+  const [premiumIds, setPremiumIds] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    const ids = rows.map((r) => r.user_id)
+    if (ids.length === 0) return
+    supabase.rpc('premium_user_ids', { p_ids: ids }).then(({ data, error }) => {
+      if (!error) setPremiumIds(new Set(((data ?? []) as string[]).map(String)))
+    })
+  }, [rows])
 
   const me = rows.find((r) => r.user_id === currentUserId)
   const top = rows.filter((r) => num(r.rank) <= 50)
@@ -108,16 +119,16 @@ export default function LeaderboardClient({
                   <ol className="divide-y">
                     {top.length >= 3 && (
                       <li className="bg-paper px-4 pb-2 pt-8">
-                        <Podium rows={top.slice(0, 3)} primary={primary} unit={primaryUnit} currentUserId={currentUserId} />
+                        <Podium rows={top.slice(0, 3)} primary={primary} unit={primaryUnit} currentUserId={currentUserId} premiumIds={premiumIds} />
                       </li>
                     )}
                     {(top.length >= 3 ? top.slice(3) : top).map((r) => (
-                      <Row key={r.user_id} row={r} primary={primary(r)} unit={primaryUnit} metric={metric} isMe={r.user_id === currentUserId} />
+                      <Row key={r.user_id} row={r} primary={primary(r)} unit={primaryUnit} metric={metric} isMe={r.user_id === currentUserId} premium={premiumIds.has(r.user_id)} />
                     ))}
                     {meOutside && (
                       <>
                         <li className="py-1 text-center text-xs text-muted-foreground">…</li>
-                        <Row row={me} primary={primary(me)} unit={primaryUnit} metric={metric} isMe />
+                        <Row row={me} primary={primary(me)} unit={primaryUnit} metric={metric} isMe premium={premiumIds.has(me.user_id)} />
                       </>
                     )}
                   </ol>
@@ -137,7 +148,7 @@ export default function LeaderboardClient({
   )
 }
 
-function Row({ row, primary, unit, metric, isMe }: { row: LeaderboardRow; primary: string; unit: string; metric: LeaderboardMetric; isMe: boolean }) {
+function Row({ row, primary, unit, metric, isMe, premium }: { row: LeaderboardRow; primary: string; unit: string; metric: LeaderboardMetric; isMe: boolean; premium: boolean }) {
   const rank = num(row.rank)
   const name = row.display_name || row.username
   return (
@@ -147,7 +158,11 @@ function Row({ row, primary, unit, metric, isMe }: { row: LeaderboardRow; primar
       </div>
       <UserAvatar name={name} url={row.avatar_url} />
       <Link href={`/profile/${row.username}`} className="min-w-0 flex-1 hover:underline">
-        <p className="truncate font-medium text-foreground">{name}{isMe && <span className="ml-1 text-xs text-primary">(you)</span>}</p>
+        <p className="truncate font-medium text-foreground">
+          {name}
+          {premium && <PremiumMark className="ml-1" />}
+          {isMe && <span className="ml-1 text-xs text-primary">(you)</span>}
+        </p>
         <p className="truncate text-xs text-muted-foreground">
           @{row.username}
           {metric !== 'wpm' && num(row.wpm) > 0 && <> · {num(row.wpm).toFixed(0)} WPM</>}
@@ -169,11 +184,13 @@ function Podium({
   primary,
   unit,
   currentUserId,
+  premiumIds,
 }: {
   rows: LeaderboardRow[]
   primary: (r: LeaderboardRow) => string
   unit: string
   currentUserId: string | null
+  premiumIds: Set<string>
 }) {
   const order = [rows[1], rows[0], rows[2]]
   const heights = ['h-16', 'h-24', 'h-12']
@@ -195,7 +212,10 @@ function Podium({
                 r.user_id === currentUserId && 'ring-primary/40'
               )}
             />
-            <p className="mt-2 w-full truncate text-sm font-medium text-foreground group-hover:underline">{name}</p>
+            <p className="mt-2 w-full truncate text-sm font-medium text-foreground group-hover:underline">
+              {name}
+              {premiumIds.has(r.user_id) && <PremiumMark className="ml-1" />}
+            </p>
             <p className="text-base font-bold tabular-nums text-foreground">
               {primary(r)} <span className="text-[11px] font-normal uppercase tracking-wide text-muted-foreground">{unit}</span>
             </p>

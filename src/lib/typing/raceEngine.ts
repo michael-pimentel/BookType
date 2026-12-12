@@ -17,7 +17,7 @@
 // all keys.
 // ============================================================================
 
-import { charsMatch } from '@/lib/text'
+import { charsMatch, foldChar } from '@/lib/text'
 
 const LETTER = /\p{L}/u
 const isSpace = (c: string) => c === ' ' || c === '\n'
@@ -36,6 +36,8 @@ export class RaceEngine {
   keystrokes = 0
   correctKeystrokes = 0
   errors = 0
+  /** Per expected letter: [typed right, typed wrong] */
+  keyCounts: Record<string, [number, number]> = {}
 
   constructor(text: string) {
     this.text = text
@@ -116,6 +118,11 @@ export class RaceEngine {
       return 'extra'
     }
     const ok = this.matches(ch, expected, this.cursor)
+    const key = foldChar(expected).toLowerCase()
+    if (key.length === 1) {
+      const c = (this.keyCounts[key] ??= [0, 0])
+      c[ok ? 0 : 1]++
+    }
     this.cells.push({ typed: ch, ok })
     if (ok) this.correctKeystrokes++
     else this.errors++

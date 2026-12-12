@@ -80,3 +80,16 @@ describe('live totals', () => {
     expect(liveTotals({ ...base, todayWords: 5 }, { chars: 100, activeMs: 0, wpm: null, finishedBook: false }).streak).toBe(2)
   })
 })
+
+describe('streak freezes', () => {
+  it('bridges one or two missed days before today', async () => {
+    const { daysToFreeze } = await import('./progression')
+    const run = ['2026-12-05', '2026-12-06', '2026-12-07']
+    expect(daysToFreeze(run, '2026-12-08')).toEqual([]) // typed yesterday
+    expect(daysToFreeze(run, '2026-12-09')).toEqual(['2026-12-08'])
+    expect(daysToFreeze(run, '2026-12-10')).toEqual(['2026-12-08', '2026-12-09'])
+    expect(daysToFreeze(run, '2026-12-11')).toEqual([]) // three missed: too many
+    expect(daysToFreeze(['2026-12-07'], '2026-12-09')).toEqual([]) // nothing worth saving
+    expect(daysToFreeze([...run, '2026-12-09'], '2026-12-09')).toEqual([])
+  })
+})

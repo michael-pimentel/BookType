@@ -16,7 +16,8 @@ import { useAuth } from '@/contexts/AuthContext'
 import { UserAvatar } from '@/components/UserAvatar'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { cn } from '@/lib/utils'
-import { BookOpen, Flag, Library, Users, Trophy, User, Settings, LogOut, Menu, X } from 'lucide-react'
+import { PremiumMark } from '@/components/PremiumMark'
+import { BarChart3, BookOpen, Flag, Library, Users, Trophy, User, Settings, Sparkles, Target, LogOut, Menu, X } from 'lucide-react'
 
 const NAV = [
   { href: '/library', label: 'Library', icon: Library },
@@ -26,7 +27,7 @@ const NAV = [
 ]
 
 export default function Header() {
-  const { user, profile, signOut } = useAuth()
+  const { user, profile, signOut, premium } = useAuth()
   const pathname = usePathname()
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -36,7 +37,7 @@ export default function Header() {
   const loginHref = `/login?next=${encodeURIComponent(pathname || '/library')}`
 
   return (
-    <header className="fixed top-0 z-50 w-full border-b border-border/70 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
+    <header data-focus-hide className="fixed top-0 z-50 w-full border-b border-border/70 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
       <div className="container mx-auto flex h-16 items-center justify-between px-4">
         <Link href={user ? '/library' : '/'} className="group flex items-center gap-2.5 rounded-md" aria-label="BookType home">
           <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
@@ -73,7 +74,10 @@ export default function Header() {
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-56" align="end">
                 <DropdownMenuLabel className="font-normal">
-                  <p className="text-sm font-medium leading-none truncate">{name}</p>
+                  <p className="flex items-center gap-1.5 text-sm font-medium leading-none">
+                    <span className="truncate">{name}</span>
+                    {premium && <PremiumMark />}
+                  </p>
                   {profile && <p className="mt-1 text-xs text-muted-foreground truncate">@{profile.username}</p>}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
@@ -85,8 +89,23 @@ export default function Header() {
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem asChild>
+                  <Link href="/stats" className="cursor-pointer">
+                    <BarChart3 className="mr-2 h-4 w-4" /> Mistake analysis
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/practice" className="cursor-pointer">
+                    <Target className="mr-2 h-4 w-4" /> Weak-key practice
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
                   <Link href="/settings" className="cursor-pointer">
                     <Settings className="mr-2 h-4 w-4" /> Settings
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/premium" className="cursor-pointer">
+                    <Sparkles className="mr-2 h-4 w-4 text-amber-500" /> {premium ? 'Your Premium' : 'Get Premium'}
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />

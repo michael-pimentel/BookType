@@ -6,11 +6,22 @@ import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { useToast } from '@/hooks/use-toast'
 import type { Profile } from '@/types'
+import { isActive } from '@/lib/premiumStatus'
+
+export interface Membership {
+  status: string
+  plan: 'monthly' | 'yearly' | 'lifetime' | null
+  current_period_end: string | null
+  portal_url: string | null
+}
 
 interface AuthContextType {
   user: User | null
   profile: Profile | null
   loading: boolean
+  /** Premium right now (false until the membership has loaded) */
+  premium: boolean
+  membership: Membership | null
   refreshProfile: () => Promise<void>
   signOut: () => Promise<void>
 }
@@ -35,19 +46,26 @@ export function AuthProvider({
   const { toast } = useToast()
   const [user, setUser] = useState<User | null>(initialUser)
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [membership, setMembership] = useState<Membership | null>(null)
   const [loading, setLoading] = useState(true)
 
   const loadProfile = useCallback(async (userId: string | undefined) => {
     if (!userId) {
       setProfile(null)
+      setMembership(null)
       return
     }
-    const { data } = await supabase
-      .from('profiles')
-      .select('id, username, display_name, avatar_url, bio, created_at')
-      .eq('id', userId)
-      .maybeSingle()
+    const [{ data }, m] = await Promise.all([
+      supabase
+        .from('profiles')
+        .select('id, username, display_name, avatar_url, bio, created_at')
+        .eq('id', userId)
+        .maybeSingle(),
+      // Fails harmlessly until the premium migration has been run
+      supabase.from('memberships').select('status, plan, current_period_end, portal_url').eq('user_id', userId).maybeSingle(),
+    ])
     setProfile(data ?? null)
+    setMembership(m.error ? null : ((m.data as Membership | null) ?? null))
   }, [])
 
   useEffect(() => {
@@ -88,17 +106,32 @@ export function AuthProvider({
     await supabase.auth.signOut()
     setUser(null)
     setProfile(null)
+    setMembership(null)
     router.push('/')
     router.refresh()
   }, [router])
 
   return (
     <AuthContext.Provider
-      value={{ user, profile, loading, refreshProfile: () => loadProfile(user?.id), signOut }}
+      value={{
+        user,
+        profile,
+        loading,
+        premium: devPremium() || isActive(membership),
+        membership,
+        refreshProfile: () => loadProfile(user?.id),
+        signOut,
+      }}
     >
       {children}
     </AuthContext.Provider>
   )
+}
+
+/** Local development only: `document.cookie = 'bt_dev_premium=1'` previews premium */
+function devPremium(): boolean {
+  if (process.env.NODE_ENV === 'production' || typeof document === 'undefined') return false
+  return readCookie('bt_dev_premium') === '1'
 }
 
 export function useAuth() {

@@ -37,7 +37,7 @@ export default async function ProfilePage({ params }: Props) {
   const { profile, supabase, user } = loaded
 
   const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString()
-  const [allTime, week, books, activity, activeDays, friendsCount, friendship] = await Promise.all([
+  const [allTime, week, books, activity, activeDays, friendsCount, friendship, premium] = await Promise.all([
     supabase.rpc('get_user_stats', { p_user_id: profile.id }).single(),
     supabase.rpc('get_user_stats', { p_user_id: profile.id, p_since: weekAgo }).single(),
     supabase.rpc('get_user_books', { p_user_id: profile.id }),
@@ -55,6 +55,7 @@ export default async function ProfilePage({ params }: Props) {
           .or(`and(user_id.eq.${user.id},friend_id.eq.${profile.id}),and(user_id.eq.${profile.id},friend_id.eq.${user.id})`)
           .maybeSingle()
       : Promise.resolve({ data: null }),
+    supabase.rpc('is_premium', { p_user_id: profile.id }),
   ])
 
   const reader = totalsFrom(allTime.data, ((activeDays.data ?? []) as { day: string }[]).map((d) => d.day))
@@ -68,6 +69,7 @@ export default async function ProfilePage({ params }: Props) {
       activity={(activity.data ?? []) as ActivityDay[]}
       streak={reader.streak}
       totals={reader.totals}
+      premium={!premium.error && premium.data === true}
       friendsCount={friendsCount.count ?? 0}
       friendship={(friendship.data ?? null) as FriendRow | null}
       viewerId={user?.id ?? null}

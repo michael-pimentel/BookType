@@ -64,9 +64,30 @@ export default function TermsPage() {
         the owner. We will remove material when the notice is valid, and close the accounts of repeat infringers.
       </p>
 
+      <h2>Premium</h2>
+      <ul>
+        <li>
+          Premium is an optional paid membership. Payments are taken by Lemon Squeezy, which sells it to you as the
+          merchant of record; their terms apply to the payment itself.
+        </li>
+        <li>
+          Monthly and yearly plans renew automatically at the price shown when you bought them until you cancel. You can
+          cancel at any time from the Premium page, and you keep Premium until the end of the period you paid for.
+        </li>
+        <li>A lifetime plan is a one-time payment for Premium for as long as BookType runs.</li>
+        <li>
+          If Premium isn&apos;t for you, <Contact /> within 14 days of a payment and we&apos;ll refund it. This doesn&apos;t
+          affect any rights you have under consumer law where you live.
+        </li>
+        <li>
+          If we change the price, we&apos;ll tell you before your next renewal, and you can cancel before it applies.
+          Features can change over time; we won&apos;t take away what Premium mainly offers without telling you first.
+        </li>
+      </ul>
+
       <h2>Our service</h2>
       <p>
-        BookType is free. We may change, add or remove features, and we may stop offering the service, at any time. We
+        BookType is free to use, with an optional paid Premium membership. We may change, add or remove features, and we may stop offering the service, at any time. We
         try to keep it running and your progress safe, but we can&apos;t promise it will always be available or free of
         mistakes.
       </p>

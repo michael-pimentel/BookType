@@ -35,6 +35,8 @@ export interface ReaderSnapshot {
   streak: number
   /** Words typed today (UTC) */
   todayWords: number
+  /** Missed days just covered by a streak freeze (premium) */
+  frozen?: number
 }
 
 export interface RaceTotals {
@@ -243,4 +245,31 @@ export function liveTotals(base: ReaderSnapshot, s: LiveSession): ReaderSnapshot
     streak,
     todayWords: base.todayWords + words,
   }
+}
+
+// ---- streak freezes ------------------------------------------------------
+
+/**
+ * The missed days a streak freeze would bridge: the days between the last day
+ * typed and yesterday, if there are one or two of them and there's a streak
+ * worth saving (2+ days). Empty if nothing needs freezing.
+ */
+export function daysToFreeze(days: string[], today: string): string[] {
+  const set = new Set(days)
+  const t = dayNumber(today)
+  // Already typed today or yesterday: the streak is alive
+  if (set.has(today) || set.has(isoDay(t - 1))) return []
+  for (const gap of [2, 3]) {
+    const last = t - gap // the last day typed would be this one
+    if (!set.has(isoDay(last))) continue
+    if (!set.has(isoDay(last - 1))) return [] // a one-day streak isn't worth a freeze
+    const out: string[] = []
+    for (let d = last + 1; d < t; d++) out.push(isoDay(d))
+    return out
+  }
+  return []
+}
+
+function isoDay(n: number): string {
+  return new Date(n * DAY).toISOString().slice(0, 10)
 }

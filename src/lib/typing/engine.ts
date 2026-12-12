@@ -37,7 +37,7 @@
 //                         time / 5 / that window
 // ============================================================================
 
-import { charsMatch } from '@/lib/text'
+import { charsMatch, foldChar } from '@/lib/text'
 import { tagLengthAt } from '@/lib/tags'
 
 /** Ligature -> the letter that may follow its first letter when typed as two */
@@ -107,6 +107,8 @@ export class TypingEngine {
   /** Correct keystrokes in a row, and the longest run this session */
   combo = 0
   bestCombo = 0
+  /** Per expected character: [typed right, typed wrong], not yet sent */
+  private keyCounts = new Map<string, [number, number]>()
   activeMs = 0
   private lastActionAt: number | null = null
   /** activeMs value at each correct keystroke, for the rolling WPM */
@@ -302,7 +304,9 @@ export class TypingEngine {
     this.tagFlags.push(false)
     this.keystrokes++
 
-    if (this.matches(ch, expected, this.cursor - 1)) {
+    const ok = this.matches(ch, expected, this.cursor - 1)
+    this.countKey(expected, ok)
+    if (ok) {
       if (expected in LIGATURE_SECOND && ch !== expected) this.ligatureTail = LIGATURE_SECOND[expected]
       this.correctKeystrokes++
       this.combo++
@@ -317,6 +321,22 @@ export class TypingEngine {
       if (this.firstError === -1) this.firstError = idx
     }
     return 'ok'
+  }
+
+  private countKey(expected: string, ok: boolean) {
+    // Grouped by the key you'd press: "E" and "é" count as "e", a line break as space
+    const key = expected === '\n' ? ' ' : foldChar(expected).toLowerCase()
+    if (key.length !== 1) return
+    const c = this.keyCounts.get(key) ?? [0, 0]
+    c[ok ? 0 : 1]++
+    this.keyCounts.set(key, c)
+  }
+
+  /** Counts per key since the last call (for saving), then starts afresh */
+  drainKeyCounts(): Record<string, [number, number]> {
+    const out = Object.fromEntries(this.keyCounts)
+    this.keyCounts = new Map()
+    return out
   }
 
   backspace(now: number): boolean {

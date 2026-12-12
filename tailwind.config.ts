@@ -56,6 +56,8 @@ const config: Config = {
         serif: ["var(--font-book)", "ui-serif", "Georgia", "serif"],
         book: ["var(--font-book)", "ui-serif", "Georgia", "serif"],
         display: ["var(--font-book)", "ui-serif", "Georgia", "serif"],
+        readable: ["var(--font-readable)", "ui-sans-serif", "system-ui", "sans-serif"],
+        classic: ["var(--font-classic)", "ui-serif", "Georgia", "serif"],
       },
       borderRadius: {
         lg: "var(--radius)",

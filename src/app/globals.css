@@ -204,3 +204,84 @@
   .legal td { @apply border-b py-2 pr-4 align-top; }
   .legal code { @apply rounded bg-muted px-1 py-0.5 text-xs; }
 }
+
+/* Mistake heatmap: one hue (blue), darker = missed more. Own steps per mode. */
+:root {
+  --heat-0: transparent;
+  --heat-1: #84b9f3;
+  --heat-2: #519ced;
+  --heat-3: #2370cd;
+  --heat-4: #0f4a96;
+}
+.dark {
+  --heat-1: #1757ac;
+  --heat-2: #2370cd;
+  --heat-3: #519ced;
+  --heat-4: #9dc8f7;
+}
+
+/* ---------- Premium reading themes (the typing box only) ---------- */
+@layer components {
+  .typing-box[data-theme] { background-color: hsl(var(--card)); }
+  .typing-box[data-theme='sepia'] {
+    --card: 39 48% 90%;
+    --type-done: 25 40% 16%;
+    --type-todo: 30 18% 50%;
+    --type-wrong: 0 65% 38%;
+    --type-wrong-bg: 0 70% 85%;
+    --type-skip: 30 18% 55%;
+    --type-caret-bg: 30 60% 40% / 0.15;
+    --primary: 25 55% 35%;
+    border-color: hsl(35 30% 78%);
+  }
+  .typing-box[data-theme='midnight'] {
+    --card: 225 35% 11%;
+    --type-done: 215 40% 90%;
+    --type-todo: 220 15% 48%;
+    --type-wrong: 350 90% 70%;
+    --type-wrong-bg: 350 50% 22%;
+    --type-skip: 220 15% 40%;
+    --type-caret-bg: 210 90% 60% / 0.18;
+    --primary: 210 90% 65%;
+    border-color: hsl(225 25% 20%);
+  }
+  .typing-box[data-theme='forest'] {
+    --card: 150 22% 12%;
+    --type-done: 90 30% 86%;
+    --type-todo: 140 10% 46%;
+    --type-wrong: 15 85% 66%;
+    --type-wrong-bg: 15 45% 22%;
+    --type-skip: 140 10% 40%;
+    --type-caret-bg: 95 60% 55% / 0.18;
+    --primary: 95 55% 58%;
+    border-color: hsl(150 18% 20%);
+  }
+  .typing-box[data-theme='contrast'] {
+    --card: 0 0% 0%;
+    --type-done: 0 0% 100%;
+    --type-todo: 0 0% 62%;
+    --type-wrong: 0 100% 70%;
+    --type-wrong-bg: 0 100% 25%;
+    --type-skip: 0 0% 50%;
+    --type-caret-bg: 55 100% 50% / 0.3;
+    --primary: 55 100% 55%;
+    border-color: hsl(0 0% 35%);
+  }
+
+  /* Caret styles */
+  .typing-box[data-caret='block'] .caret { background-color: hsl(var(--primary) / 0.35); }
+  .typing-box[data-caret='block'] .caret::before { display: none; }
+  .typing-box[data-caret='underline'] .caret { background-color: transparent; }
+  .typing-box[data-caret='underline'] .caret::before {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0.1em;
+    width: auto;
+    height: 2px;
+  }
+
+  /* Focus mode: everything but the text fades while you type */
+  [data-focus-hide] { transition: opacity 300ms ease; }
+  .focus-typing [data-focus-hide] { opacity: 0; pointer-events: none; }
+}
