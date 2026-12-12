@@ -16,9 +16,11 @@ import { useAccountRaces } from '@/hooks/useAccountRaces'
 import { RaceExtras } from './RaceExtras'
 import { RunChart, RunNumbers, ShareButton } from './RunResults'
 import { TimedTest } from './TimedTest'
+import { FriendsEntry } from './FriendsEntry'
 import { PassageText } from './PassageText'
 import { ModeSwitch, type RaceMode } from './ModeSwitch'
 import { SmoothCaret } from '@/components/SmoothCaret'
+import { RaceTrack, type Lane } from '@/components/RaceTrack'
 import { readSmoothCaret } from '@/lib/appearance'
 import { summarizeRun, type KeyEvent, type RunSummary } from '@/lib/runStats'
 import { fitToPace, pacerProgress, paceFrom, pickPassage, placeOf, raceWpm, type Passage } from '@/lib/race'
@@ -59,7 +61,16 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
   const modeSwitch = <ModeSwitch mode={mode} onChange={setMode} />
   return (
     <div className="container mx-auto max-w-4xl px-4 py-8">
-      {mode === 'race' ? <PassageRace passages={passages} modeSwitch={modeSwitch} /> : <TimedTest passages={passages} modeSwitch={modeSwitch} />}
+      {mode === 'race' ? (
+        <PassageRace passages={passages} modeSwitch={modeSwitch} />
+      ) : mode === 'timed' ? (
+        <TimedTest passages={passages} modeSwitch={modeSwitch} />
+      ) : (
+        <>
+          {modeSwitch}
+          <FriendsEntry />
+        </>
+      )}
     </div>
   )
 }
@@ -344,11 +355,20 @@ function PassageRace({ passages, modeSwitch }: { passages: Passage[]; modeSwitch
 
   // The ghost is the best from before this race
   const ghost = phase === 'done' && result ? result.previousBest : saved.best
-  const lanes = [
-    { name: 'You', you: true, progress: engine.cursor / len, wpm: phase === 'done' && result ? result.wpm : liveWpm },
-    ...(ghost > 0 ? [{ name: 'Your best', you: false, progress: pacerProgress(ghost, elapsed, len), wpm: ghost }] : []),
-    ...PACERS.map((p) => ({ name: p.name, you: false, progress: pacerProgress(p.wpm, elapsed, len), wpm: p.wpm })),
+  // Finish times decide places: yours from the result, the others' from their pace
+  const finishMs = (wpm: number) => (len / 5 / wpm) * 60_000
+  const racers: (Lane & { at: number | null })[] = [
+    {
+      key: 'you', name: 'You', kind: 'you', progress: engine.cursor / len,
+      wpm: phase === 'done' && result ? result.wpm : liveWpm,
+      at: phase === 'done' && result ? result.seconds * 1000 : null,
+    },
+    ...(ghost > 0 ? [{ key: 'ghost', name: 'Your best', kind: 'ghost' as const, progress: pacerProgress(ghost, elapsed, len), wpm: ghost, at: finishMs(ghost) }] : []),
+    ...PACERS.map((p) => ({ key: p.name, name: p.name, kind: 'pacer' as const, progress: pacerProgress(p.wpm, elapsed, len), wpm: p.wpm, at: finishMs(p.wpm) })),
   ]
+  const finishedAt = (r: (typeof racers)[number]) => (r.key === 'you' ? r.at : r.at !== null && r.at <= elapsed && elapsed > 0 ? r.at : null)
+  const order = racers.filter((r) => finishedAt(r) !== null).sort((a, b) => finishedAt(a)! - finishedAt(b)!)
+  const lanes: Lane[] = racers.map((r) => ({ ...r, place: finishedAt(r) !== null ? order.indexOf(r) + 1 : null }))
 
   return (
     <>
@@ -370,25 +390,7 @@ function PassageRace({ passages, modeSwitch }: { passages: Passage[]; modeSwitch
       </div>
 
       {/* Lanes */}
-      <div className="mb-6 space-y-2.5 rounded-xl border bg-card p-4 shadow-sm">
-        {lanes.map((l) => (
-          <div key={l.name} className="flex items-center gap-3">
-            <span className={cn('w-20 shrink-0 truncate text-sm sm:w-28', l.you ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
-              {l.name}
-            </span>
-            <div className="relative h-2 flex-1 rounded-full bg-muted">
-              <div
-                className={cn('absolute inset-y-0 left-0 rounded-full', l.you ? 'bg-primary' : 'bg-foreground/25')}
-                style={{ width: `${Math.min(100, l.progress * 100)}%` }}
-              />
-              <Flag className="absolute -right-1 -top-1.5 h-3.5 w-3.5 text-muted-foreground/60" aria-hidden="true" />
-            </div>
-            <span className={cn('w-14 shrink-0 text-right text-xs tabular-nums sm:w-16', l.you ? 'text-foreground' : 'text-muted-foreground')}>
-              {l.wpm === null ? '–' : `${Math.round(l.wpm)} wpm`}
-            </span>
-          </div>
-        ))}
-      </div>
+      <RaceTrack lanes={lanes} className="mb-6" />
 
       {phase === 'done' && result ? (
         <Results result={result} passage={passage} words={words} onNext={next} onAgain={again} />

@@ -2,14 +2,15 @@
 
 // Race or timed test, as a two-way switch at the top of the page.
 
-import { Flag, Timer } from 'lucide-react'
+import { Flag, Timer, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-export type RaceMode = 'race' | 'timed'
+export type RaceMode = 'race' | 'timed' | 'friends'
 
 const MODES: { id: RaceMode; label: string; icon: typeof Flag }[] = [
   { id: 'race', label: 'Race', icon: Flag },
   { id: 'timed', label: 'Timed test', icon: Timer },
+  { id: 'friends', label: 'With friends', icon: Users },
 ]
 
 /** A row of pill buttons where exactly one is on (used for mode and duration) */

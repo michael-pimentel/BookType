@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { newRoomCode } from '@/lib/liveRace'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -10,7 +11,7 @@ import { UserAvatar } from '@/components/UserAvatar'
 import { InviteLink } from '@/components/InviteLink'
 import { supabase } from '@/lib/supabase'
 import { useToast } from '@/hooks/use-toast'
-import { Check, Loader2, Search, UserMinus, UserPlus, X } from 'lucide-react'
+import { Check, Flag, Loader2, Search, UserMinus, UserPlus, X } from 'lucide-react'
 
 export interface FriendEntry {
   id: string
@@ -80,7 +81,12 @@ export default function FriendsClient({ userId, username, entries }: { userId: s
   return (
     <div className="min-h-[calc(100vh-4rem)]">
       <div className="container mx-auto max-w-3xl space-y-6 px-4 py-8">
-        <h1 className="font-display font-semibold text-3xl tracking-tight text-foreground sm:text-4xl">Friends</h1>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h1 className="font-display font-semibold text-3xl tracking-tight text-foreground sm:text-4xl">Friends</h1>
+          <Button onClick={() => router.push(`/race/live/${newRoomCode()}`)}>
+            <Flag className="h-4 w-4" /> Race your friends
+          </Button>
+        </div>
 
         <Card>
           <CardHeader className="pb-3">

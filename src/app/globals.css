@@ -366,3 +366,12 @@
   [data-focus-hide] { transition: opacity 300ms ease; }
   .focus-typing [data-focus-hide] { opacity: 0; pointer-events: none; }
 }
+
+/* Racers bob a little while they're moving */
+@keyframes racer-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*='racer-bob'] { animation: none !important; }
+}
