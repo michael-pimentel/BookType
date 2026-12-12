@@ -31,7 +31,7 @@ export default async function LoginPage({ searchParams }: Props) {
     <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-gradient-to-br from-primary/10 via-background to-primary/5 px-4 py-10">
       <div className="grid w-full max-w-4xl items-center gap-10 lg:grid-cols-[1fr_28rem]">
         <section className="hidden lg:block" aria-label="What you get with an account">
-          <h2 className="font-book text-3xl font-semibold tracking-tight text-foreground">A free account keeps it all</h2>
+          <h2 className="font-display text-3xl font-semibold tracking-tight text-foreground">A free account keeps it all</h2>
           <p className="mt-2 text-muted-foreground">Typing works without one. Signing up means none of it is lost.</p>
           <ul className="mt-6 space-y-4">
             {PERKS.map(({ icon: Icon, title, text }) => (

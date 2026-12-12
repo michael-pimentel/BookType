@@ -45,7 +45,7 @@ export default function StatsClient({
     <div className="container mx-auto max-w-5xl px-4 py-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 font-book text-3xl font-semibold tracking-tight text-foreground">
+          <h1 className="flex items-center gap-2 font-display text-3xl font-semibold tracking-tight text-foreground">
             <BarChart3 className="h-7 w-7 text-primary" /> Your typing analysis
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">The last 90 days of typing books, key by key.</p>

@@ -68,7 +68,7 @@ export default async function HomePage() {
         <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-primary/25 bg-card/80 px-3.5 py-1 text-sm text-foreground/80 shadow-sm">
           <Keyboard className="h-4 w-4" /> Typing practice with real books
         </p>
-        <h1 className="mx-auto max-w-3xl font-book font-semibold text-5xl leading-[1.05] tracking-tight text-foreground sm:text-7xl">
+        <h1 className="mx-auto max-w-3xl font-display font-semibold text-5xl leading-[1.05] tracking-tight text-foreground sm:text-7xl">
           Type your way through <span className="italic text-primary">great books</span>
         </h1>
         <p className="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground">
@@ -145,7 +145,7 @@ export default async function HomePage() {
       {/* Starter books */}
       {starters.length > 0 && (
         <section className="container mx-auto px-4 pb-24">
-          <h2 className="mb-2 text-center font-book font-semibold text-3xl text-foreground">Try one now</h2>
+          <h2 className="mb-2 text-center font-display font-semibold text-3xl text-foreground">Try one now</h2>
           <p className="mb-8 text-center text-muted-foreground">No account needed. Sign up later to save your progress.</p>
           <div className="mx-auto grid max-w-3xl grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-4">
             {starters.map((b) => (
@@ -158,7 +158,7 @@ export default async function HomePage() {
       {/* Closing call to action */}
       <section className="container mx-auto px-4 pb-24">
         <div className="mx-auto max-w-3xl border-t pt-16 text-center">
-          <h2 className="font-book text-3xl font-semibold text-foreground">Your next book is a few keystrokes away</h2>
+          <h2 className="font-display text-3xl font-semibold text-foreground">Your next book is a few keystrokes away</h2>
           <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
             Free, no ads. Make an account to save your place, track your speed over time and race your friends.
           </p>

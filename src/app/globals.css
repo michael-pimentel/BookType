@@ -3,93 +3,107 @@
 @tailwind utilities;
 
 /* ----------------------------------------------------------------------------
-   Theme: warm paper and ink, with a deep green accent. Calm and bookish.
+   Theme: "cozy library". Parchment and ink, an oxblood binding, gilt details.
+   Dark mode is a study at night: walnut, lamplight gold.
    Colours are HSL triplets so Tailwind can add opacity (bg-primary/10).
 ---------------------------------------------------------------------------- */
 @layer base {
   :root {
-    --background: 40 33% 97%;
-    --foreground: 24 14% 11%;
+    --background: 39 51% 91%;      /* parchment #F4ECDD */
+    --foreground: 28 28% 13%;      /* ink #2B2118 */
 
-    --card: 0 0% 100%;
-    --card-foreground: 24 14% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 24 14% 11%;
+    --card: 42 62% 96%;            /* paper #FBF7EE */
+    --card-foreground: 28 28% 13%;
+    --popover: 42 62% 96%;
+    --popover-foreground: 28 28% 13%;
 
-    --primary: 158 64% 28%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 4 54% 31%;          /* oxblood #7A2A24 */
+    --primary-foreground: 42 62% 96%;
 
-    --secondary: 38 24% 92%;
-    --secondary-foreground: 24 14% 14%;
-    --muted: 38 22% 93%;
-    --muted-foreground: 25 7% 40%;
-    --accent: 38 26% 91%;
-    --accent-foreground: 24 14% 11%;
+    --gilt: 38 60% 57%;            /* gilt #D4A64F */
+    --gilt-foreground: 28 28% 13%;
+    --gilt-ink: 36 70% 30%;        /* gold dark enough for text on paper */
 
-    --destructive: 0 68% 44%;
-    --destructive-foreground: 0 0% 100%;
+    --secondary: 39 43% 86%;       /* linen #EADFCB */
+    --secondary-foreground: 28 28% 13%;
+    --muted: 39 40% 88%;
+    --muted-foreground: 32 23% 29%; /* walnut #5C4C3A */
+    --accent: 39 43% 86%;
+    --accent-foreground: 28 28% 13%;
 
-    --border: 35 18% 86%;
-    --input: 35 16% 82%;
-    --ring: 158 64% 28%;
+    --destructive: 4 62% 40%;
+    --destructive-foreground: 42 62% 96%;
+    --success: 140 26% 33%;        /* fern #3F6B4E */
 
-    --chart-1: 158 64% 32%;
-    --chart-2: 28 70% 48%;
-    --chart-3: 210 45% 42%;
-    --chart-4: 43 70% 50%;
-    --chart-5: 340 45% 45%;
+    --border: 37 41% 81%;          /* #E2D3BA */
+    --input: 37 34% 76%;
+    --ring: 4 54% 31%;
 
-    --radius: 0.5rem;
+    --chart-1: 4 54% 38%;
+    --chart-2: 38 60% 50%;
+    --chart-3: 210 30% 40%;
+    --chart-4: 140 26% 38%;
+    --chart-5: 300 18% 38%;
+
+    --radius: 0.75rem;
+    --page-shadow: 0 1px 0 hsl(37 41% 81%), 0 30px 60px -30px rgb(70 45 20 / 0.35);
 
     /* Typing view */
-    --type-done: 24 14% 11%;
-    --type-todo: 30 6% 55%;
-    --type-wrong: 0 68% 40%;
-    --type-wrong-bg: 0 80% 94%;
-    --type-skip: 30 6% 58%;
-    --type-caret-bg: 158 64% 28% / 0.12;
-    --kbd-bg: 0 0% 100%;
+    --type-done: 28 28% 13%;
+    --type-todo: 36 18% 42%;
+    --type-wrong: 4 54% 31%;
+    --type-wrong-bg: 8 52% 88%;
+    --type-skip: 36 18% 50%;
+    --type-caret-bg: 4 54% 31% / 0.1;
+    --kbd-bg: 42 62% 96%;
   }
 
   .dark {
-    --background: 30 8% 8%;
-    --foreground: 38 20% 88%;
+    --background: 24 20% 10%;      /* night study #1E1814 */
+    --foreground: 37 46% 88%;
 
-    --card: 30 7% 11%;
-    --card-foreground: 38 20% 88%;
-    --popover: 30 7% 12%;
-    --popover-foreground: 38 20% 88%;
+    --card: 26 21% 13%;
+    --card-foreground: 37 46% 88%;
+    --popover: 26 21% 14%;
+    --popover-foreground: 37 46% 88%;
 
-    --primary: 152 40% 52%;
-    --primary-foreground: 30 8% 8%;
+    --primary: 36 62% 60%;         /* lamplight gold */
+    --primary-foreground: 24 20% 10%;
 
-    --secondary: 30 6% 17%;
-    --secondary-foreground: 38 20% 88%;
-    --muted: 30 6% 15%;
-    --muted-foreground: 32 8% 62%;
-    --accent: 30 6% 18%;
-    --accent-foreground: 38 20% 88%;
+    --gilt: 38 60% 57%;
+    --gilt-foreground: 24 20% 10%;
+    --gilt-ink: 38 62% 64%;
 
-    --destructive: 0 62% 58%;
-    --destructive-foreground: 30 8% 8%;
+    --secondary: 26 16% 18%;
+    --secondary-foreground: 37 46% 88%;
+    --muted: 26 16% 16%;
+    --muted-foreground: 35 18% 64%;
+    --accent: 26 16% 19%;
+    --accent-foreground: 37 46% 88%;
 
-    --border: 30 6% 20%;
-    --input: 30 6% 24%;
-    --ring: 152 40% 52%;
+    --destructive: 6 62% 62%;
+    --destructive-foreground: 24 20% 10%;
+    --success: 140 28% 58%;
 
-    --chart-1: 152 40% 52%;
-    --chart-2: 28 70% 58%;
-    --chart-3: 210 50% 60%;
-    --chart-4: 43 70% 60%;
-    --chart-5: 340 45% 60%;
+    --border: 26 15% 21%;
+    --input: 26 15% 25%;
+    --ring: 36 62% 60%;
 
-    --type-done: 38 20% 88%;
-    --type-todo: 32 6% 52%;
-    --type-wrong: 0 75% 68%;
-    --type-wrong-bg: 0 45% 22%;
-    --type-skip: 32 6% 45%;
-    --type-caret-bg: 152 40% 52% / 0.16;
-    --kbd-bg: 30 7% 14%;
+    --chart-1: 36 62% 60%;
+    --chart-2: 6 55% 62%;
+    --chart-3: 210 40% 64%;
+    --chart-4: 140 28% 58%;
+    --chart-5: 300 22% 66%;
+
+    --page-shadow: 0 1px 0 hsl(26 15% 21%), 0 30px 60px -30px rgb(0 0 0 / 0.6);
+
+    --type-done: 37 46% 88%;
+    --type-todo: 35 14% 54%;
+    --type-wrong: 6 75% 70%;
+    --type-wrong-bg: 6 40% 22%;
+    --type-skip: 35 12% 44%;
+    --type-caret-bg: 36 62% 60% / 0.16;
+    --kbd-bg: 26 21% 15%;
   }
 }
 
@@ -131,6 +145,34 @@
   .bg-paper {
     background-color: hsl(var(--background));
   }
+  /* A printed page: paper, a hairline edge and a soft shadow underneath */
+  .book-page {
+    background-color: hsl(var(--card));
+    border: 1px solid hsl(var(--border));
+    box-shadow: var(--page-shadow);
+  }
+  /* Thin gold rule with a small diamond in the middle */
+  .ornament {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.85rem;
+  }
+  .ornament::before,
+  .ornament::after {
+    content: '';
+    height: 1px;
+    width: 3.5rem;
+    background: hsl(var(--gilt) / 0.7);
+  }
+  .ornament > span {
+    width: 7px;
+    height: 7px;
+    transform: rotate(45deg);
+    background: hsl(var(--gilt));
+  }
+  .text-gilt-ink { color: hsl(var(--gilt-ink)); }
+  .text-success { color: hsl(var(--success)); }
 }
 
 /* ---------- Typing view ---------- */
@@ -195,7 +237,7 @@
 /* Legal pages (privacy, terms, cookies) */
 @layer components {
   .legal { @apply space-y-4 leading-relaxed text-foreground/90; }
-  .legal h2 { @apply pt-6 font-book text-2xl font-semibold tracking-tight text-foreground; }
+  .legal h2 { @apply pt-6 font-display text-2xl font-semibold tracking-tight text-foreground; }
   .legal h3 { @apply pt-2 font-semibold text-foreground; }
   .legal ul { @apply list-disc space-y-1.5 pl-6; }
   .legal a { @apply text-primary underline underline-offset-2; }

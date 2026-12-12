@@ -79,7 +79,7 @@ export default function LeaderboardClient({
     <div className="min-h-[calc(100vh-4rem)]">
       <div className="container mx-auto max-w-6xl px-4 py-8">
         <div className="mb-6">
-          <h1 className="flex items-center gap-2 font-book font-semibold text-3xl tracking-tight text-foreground sm:text-4xl">
+          <h1 className="flex items-center gap-2 font-display font-semibold text-3xl tracking-tight text-foreground sm:text-4xl">
             <Trophy className="h-7 w-7 text-amber-500" /> Leaderboard
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">{METRICS.find((m) => m.id === metric)!.help}</p>
@@ -219,7 +219,7 @@ function Podium({
             <p className="text-base font-bold tabular-nums text-foreground">
               {primary(r)} <span className="text-[11px] font-normal uppercase tracking-wide text-muted-foreground">{unit}</span>
             </p>
-            <div className={cn('mt-2 flex w-full items-start justify-center rounded-t-xl pt-2 font-book font-semibold text-xl', heights[i], tints[i])}>
+            <div className={cn('mt-2 flex w-full items-start justify-center rounded-t-xl pt-2 font-display font-semibold text-xl', heights[i], tints[i])}>
               {place}
             </div>
           </Link>

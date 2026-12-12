@@ -135,7 +135,7 @@ export default function SettingsPage() {
   return (
     <div className="min-h-[calc(100vh-4rem)]">
       <div className="container mx-auto max-w-2xl space-y-6 px-4 py-8">
-        <h1 className="font-book font-semibold text-3xl tracking-tight text-foreground sm:text-4xl">Settings</h1>
+        <h1 className="font-display font-semibold text-3xl tracking-tight text-foreground sm:text-4xl">Settings</h1>
 
         <Card>
           <CardHeader>

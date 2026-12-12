@@ -10,6 +10,8 @@ import { loadReaderSnapshot } from '@/lib/progressionServer'
 
 interface Props {
   params: Promise<{ bookId: string }>
+  /** ?chapter=N starts at the Nth chapter (from the book's contents) */
+  searchParams: Promise<{ chapter?: string }>
 }
 
 const LOOK_BEHIND = 2000
@@ -36,8 +38,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-export default async function TypingPage({ params }: Props) {
+export default async function TypingPage({ params, searchParams }: Props) {
   const { bookId } = await params
+  const { chapter: chapterParam } = await searchParams
   const loaded = await loadBook(bookId)
   if (!loaded) notFound()
   const { book, user, supabase } = loaded
@@ -62,7 +65,13 @@ export default async function TypingPage({ params }: Props) {
   const freshStart = guestPos ?? firstChapter(chapters, book.char_count)?.p ?? 0
   let position: number
   let pendingStart = false
-  if (progress) position = Math.min(progress.position, book.char_count)
+  const picked = chapterParam !== undefined && /^\d{1,4}$/.test(chapterParam) ? chapters[Number(chapterParam)] : undefined
+  if (picked && picked.p < book.char_count) {
+    // Chosen from the contents: start there. A signed-in reader's place is
+    // saved once they type, like a first visit.
+    position = picked.p
+    pendingStart = !!user && picked.p !== progress?.position
+  } else if (progress) position = Math.min(progress.position, book.char_count)
   else if (user) {
     position = freshStart < book.char_count ? freshStart : 0
     pendingStart = position > 0

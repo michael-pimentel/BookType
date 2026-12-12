@@ -36,8 +36,7 @@ import { clearGuestPosition, saveGuestPosition } from '@/lib/guestProgress'
 import { cn } from '@/lib/utils'
 import { tagMask } from '@/lib/tags'
 import { pageAt, pageCount } from '@/lib/pages'
-import { DailyGoal, LevelProgress } from '@/components/Progression'
-import { liveTotals, xpFrom, XP_PER_BOOK, type ReaderSnapshot } from '@/lib/progression'
+import { DAILY_GOAL_WORDS, levelFor, liveTotals, xpFrom, XP_PER_BOOK, type ReaderSnapshot } from '@/lib/progression'
 import { useProgressToasts } from '@/hooks/useProgressToasts'
 import { useKeyStatsSync } from '@/hooks/useKeyStatsSync'
 import { useAuth } from '@/contexts/AuthContext'
@@ -693,7 +692,7 @@ export default function TypingClient({
             <Link href="/library" className="mb-1 inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
               <ArrowLeft className="mr-1 h-4 w-4" /> Library
             </Link>
-            <h1 className="truncate font-book font-semibold text-3xl tracking-tight text-foreground">{book.title}</h1>
+            <h1 className="truncate font-display font-semibold text-3xl tracking-tight text-foreground">{book.title}</h1>
             <p className="text-sm text-muted-foreground">
               by {book.author}
               {timesCompleted > 0 && <span className="ml-2 text-primary">· finished {timesCompleted}×</span>}
@@ -742,123 +741,166 @@ export default function TypingClient({
           </div>
         )}
 
-        {/* Stats and progress */}
-        <div data-focus-hide className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-          <div className="flex items-baseline gap-x-5 gap-y-1 tabular-nums">
-            <span title={`Net words per minute this session${stats.recentWpm !== null ? ` · ${Math.round(stats.recentWpm)} over the last few seconds` : ''}`}>
-              <span className="text-3xl font-semibold text-primary">{stats.wpm === null ? '–' : Math.round(stats.wpm)}</span>
-              <span className="ml-1 text-sm text-muted-foreground">wpm</span>
-            </span>
-            <Stat value={stats.accuracy === null ? '–' : `${stats.accuracy.toFixed(1)}%`} label="accuracy" hint="Correct keystrokes ÷ all keystrokes (fixed mistakes still count)" />
-            <Stat value={formatDuration(stats.activeMs)} label="" hint="Active typing time (pauses over 3s aren't counted)" />
-            <Stat value={formatNumber(Math.round(stats.charsTyped / 5))} label="words" hint="Words typed this session (5 characters = 1 word)" />
-            {stats.errors > 0 && <Stat value={stats.errors} label={stats.errors === 1 ? 'mistake' : 'mistakes'} hint="Wrong keys pressed this session" />}
-            {engine.combo >= 25 && (
-              <span
-                className="flex items-center gap-1 text-sm font-medium text-orange-600 dark:text-orange-400"
-                title={`Correct keys in a row. Your best this session: ${engine.bestCombo}`}
-              >
-                <Flame className="h-4 w-4" aria-hidden="true" /> {engine.combo} in a row
-              </span>
-            )}
-          </div>
-          <div className="flex flex-col items-end gap-1 text-right text-xs text-muted-foreground">
-            {live && (
-              <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
-                <DailyGoal words={live.todayWords} streak={live.streak} frozen={reader?.frozen} />
-                <LevelProgress xp={liveXp} compact />
-              </span>
-            )}
-            <SaveIndicator status={syncStatus} guest={isGuest} bookId={book.id} />
-          </div>
-        </div>
-        <div className="mb-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-          <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.min(pct, 100)}%` }} />
-        </div>
-        <p data-focus-hide className="mb-4 truncate text-xs text-muted-foreground">
-          {chapter && (
-            <span className="text-foreground">
-              {chapter.t.length > 48 ? `${chapter.t.slice(0, 48)}…` : chapter.t}
-            </span>
-          )}
-          {chapter ? ' · ' : ''}
-          <span className="text-foreground">Page {page.index + 1} of {page.count}</span>
-          {chapter && chapterWordsLeft > 0 && <> · {formatNumber(chapterWordsLeft)} words left in this chapter</>}
-          {' · '}
-          {pct.toFixed(pct < 10 ? 2 : 1)}% of the book
-          {etaMs !== null && remainingWords > 0 && <> · about {formatDuration(etaMs)} to the end at this pace</>}
-        </p>
-
-        {/* Text */}
-        {!showText ? (
-          <CompletionCard
-            title={book.title}
-            fresh={finished}
-            wpm={stats.wpm}
-            accuracy={stats.accuracy}
-            activeMs={stats.activeMs}
-            words={Math.round(stats.charsTyped / 5)}
-            isGuest={isGuest}
-            firstFinish={!completedBefore}
-            onAgain={() => setConfirmRestart(true)}
-          />
-        ) : (
-          <div className="relative">
-            <textarea
-              ref={textareaRef}
-              aria-label="Typing input"
-              autoCapitalize="off"
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              autoFocus
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
-              className="absolute left-0 top-0 h-px w-px resize-none opacity-0 text-[16px]"
-            />
-            <div
-              ref={boxRef}
-              data-theme={look.theme === 'default' ? undefined : look.theme}
-              data-caret={look.caret}
-              onMouseDown={keepFocus}
-              className={cn(
-                'typing-box relative max-h-[70vh] min-h-[320px] cursor-text select-none overflow-y-auto whitespace-pre-wrap break-words rounded-2xl border bg-card px-6 py-6 leading-[1.95] shadow-sm sm:px-12',
-                fontClass,
-                SIZES[prefs.size],
-                focused ? 'border-primary/40 ring-2 ring-primary/15' : 'border-border'
-              )}
-            >
-              <span key={page.start} className="animate-fade-in">{nodes}</span>
-              {pageDone && <PageDoneBadge done={pageDone} />}
-              {loadingMore && cursor >= engine.loadedEnd && (
-                <span className="ml-2 inline-flex items-center text-sm text-muted-foreground"><Loader2 className="mr-1 h-3 w-3 animate-spin" />Loading…</span>
-              )}
+        <div className="flex flex-wrap items-start gap-x-8 gap-y-6">
+          <div className="min-w-0 flex-[999_1_560px]">
+            <div data-focus-hide className="mb-3 h-1 w-full overflow-hidden rounded-full bg-secondary" title={`${pct.toFixed(pct < 10 ? 2 : 1)}% of the book`}>
+              <div className="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${Math.min(pct, 100)}%` }} />
             </div>
-            {!focused && (
-              <button
-                type="button"
-                onMouseDown={keepFocus}
-                onClick={focusInput}
-                className="absolute inset-0 flex items-center justify-center rounded-2xl bg-background/70 text-base font-medium text-foreground/80 backdrop-blur-[2px]"
-              >
-                {engine.keystrokes === 0 ? 'Click here and start typing' : 'Paused. Click or press any key to continue'}
-              </button>
-            )}
-            {focused && engine.cursor - engine.verified >= 3 && (
-              <MistakeBanner
-                expected={engine.slice(engine.verified, engine.verified + 1)}
-                typed={engine.typedAt(engine.verified) ?? ''}
-                back={engine.cursor - engine.verified}
-                blocked={engine.blocked}
+            {/* Text */}
+            {!showText ? (
+              <CompletionCard
+                title={book.title}
+                fresh={finished}
+                wpm={stats.wpm}
+                accuracy={stats.accuracy}
+                activeMs={stats.activeMs}
+                words={Math.round(stats.charsTyped / 5)}
+                isGuest={isGuest}
+                firstFinish={!completedBefore}
+                onAgain={() => setConfirmRestart(true)}
               />
+            ) : (
+              <div className="relative">
+                <textarea
+                  ref={textareaRef}
+                  aria-label="Typing input"
+                  autoCapitalize="off"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  autoFocus
+                  onFocus={() => setFocused(true)}
+                  onBlur={() => setFocused(false)}
+                  className="absolute left-0 top-0 h-px w-px resize-none opacity-0 text-[16px]"
+                />
+                <div
+                  ref={boxRef}
+                  data-theme={look.theme === 'default' ? undefined : look.theme}
+                  data-caret={look.caret}
+                  onMouseDown={keepFocus}
+                  className={cn(
+                    'typing-box book-page relative max-h-[75vh] min-h-[320px] cursor-text select-none overflow-y-auto whitespace-pre-wrap break-words rounded-[4px] px-6 pb-7 pt-6 leading-[1.95] sm:px-14 sm:pt-8',
+                    fontClass,
+                    SIZES[prefs.size],
+                    focused && 'ring-2 ring-primary/15'
+                  )}
+                >
+                  {/* Running head, like a printed book */}
+                  <div aria-hidden="true" className="mb-6 flex justify-between gap-6 whitespace-normal font-sans text-[11px] uppercase leading-none tracking-[0.18em] text-[hsl(var(--type-todo))] sm:mb-8">
+                    <span className="truncate">{book.title}</span>
+                    {chapter && <span className="truncate">{chapter.t.split(' · ')[0].slice(0, 40)}</span>}
+                  </div>
+                  {page.index === 0 && chapter && (
+                    <div aria-hidden="true" className="ornament mb-6 whitespace-normal"><span /></div>
+                  )}
+                  <span key={page.start} className="animate-fade-in">{nodes}</span>
+                  <div aria-hidden="true" className="mt-8 flex items-center gap-4 whitespace-normal font-sans text-sm leading-none">
+                    <span className="h-px flex-1 bg-[hsl(var(--type-todo)/0.25)]" />
+                    <span className="font-display italic text-[hsl(var(--type-todo))]">page {page.index + 1} of {page.count}</span>
+                    <span className="h-px flex-1 bg-[hsl(var(--type-todo)/0.25)]" />
+                  </div>
+                  {pageDone && <PageDoneBadge done={pageDone} />}
+                  {loadingMore && cursor >= engine.loadedEnd && (
+                    <span className="ml-2 inline-flex items-center text-sm text-muted-foreground"><Loader2 className="mr-1 h-3 w-3 animate-spin" />Loading…</span>
+                  )}
+                </div>
+                {!focused && (
+                  <button
+                    type="button"
+                    onMouseDown={keepFocus}
+                    onClick={focusInput}
+                    className="absolute inset-0 flex items-center justify-center rounded-[4px] bg-background/70 text-base font-medium text-foreground/80 backdrop-blur-[2px]"
+                  >
+                    {engine.keystrokes === 0 ? 'Click here and start typing' : 'Paused. Click or press any key to continue'}
+                  </button>
+                )}
+                {focused && engine.cursor - engine.verified >= 3 && (
+                  <MistakeBanner
+                    expected={engine.slice(engine.verified, engine.verified + 1)}
+                    typed={engine.typedAt(engine.verified) ?? ''}
+                    back={engine.cursor - engine.verified}
+                    blocked={engine.blocked}
+                  />
+                )}
+                <p data-focus-hide className="mt-3 text-center text-xs text-muted-foreground">
+                  <kbd className="kbd">Tab</kbd> skips a word · <kbd className="kbd">Enter</kbd> or <kbd className="kbd">Space</kbd> at{' '}
+                  <span className="font-mono">↵</span> · <kbd className="kbd">Backspace</kbd> fixes mistakes · accents and curly quotes
+                  match their plain keys
+                </p>
+              </div>
             )}
-            <p data-focus-hide className="mt-3 text-center text-xs text-muted-foreground">
-              <kbd className="kbd">Tab</kbd> skips a word · <kbd className="kbd">Enter</kbd> or <kbd className="kbd">Space</kbd> at{' '}
-              <span className="font-mono">↵</span> · <kbd className="kbd">Backspace</kbd> fixes mistakes · accents and curly quotes
-              match their plain keys
-            </p>
           </div>
-        )}
+
+          {/* Sidebar: this sitting, today's goal, level, this book */}
+          <aside data-focus-hide className="flex flex-[1_1_260px] flex-col gap-4 lg:sticky lg:top-24">
+            <section className="rounded-2xl border bg-card p-5">
+              <h2 className="font-display text-lg font-semibold">This sitting</h2>
+              <div className="mt-4 grid grid-cols-3 gap-3 tabular-nums">
+                <div title={`Net words per minute this session${stats.recentWpm !== null ? ` · ${Math.round(stats.recentWpm)} over the last few seconds` : ''}`}>
+                  <div className="font-display text-[28px] font-semibold leading-none text-primary">{stats.wpm === null ? '–' : Math.round(stats.wpm)}</div>
+                  <div className="mt-1.5 text-xs text-muted-foreground">wpm</div>
+                </div>
+                <div title="Correct keystrokes ÷ all keystrokes (fixed mistakes still count)">
+                  <div className="font-display text-[28px] font-semibold leading-none">
+                    {stats.accuracy === null ? '–' : <>{Math.round(stats.accuracy)}<span className="text-base">%</span></>}
+                  </div>
+                  <div className="mt-1.5 text-xs text-muted-foreground">accuracy</div>
+                </div>
+                <div title={`Correct keys in a row. Your best this session: ${engine.bestCombo}`}>
+                  <div className={cn('font-display text-[28px] font-semibold leading-none', engine.combo >= 25 ? 'text-gilt-ink' : 'text-foreground')}>×{engine.combo}</div>
+                  <div className="mt-1.5 text-xs text-muted-foreground">in a row</div>
+                </div>
+              </div>
+              <p className="mt-4 flex flex-wrap gap-x-3 gap-y-1 border-t pt-3 text-xs text-muted-foreground tabular-nums">
+                <span title="Active typing time (pauses over 3s aren't counted)">{formatDuration(stats.activeMs)}</span>
+                <span>{formatNumber(Math.round(stats.charsTyped / 5))} words</span>
+                <span>{stats.errors} {stats.errors === 1 ? 'mistake' : 'mistakes'}</span>
+              </p>
+            </section>
+
+            {live ? (
+              <>
+                <GoalCard words={live.todayWords} streak={live.streak} frozen={reader?.frozen ?? 0} />
+                <LevelCard xp={liveXp} />
+              </>
+            ) : (
+              isGuest && (
+                <section className="rounded-2xl bg-[#2B2118] p-5 text-[#F4ECDD] dark:border dark:bg-card dark:text-foreground">
+                  <h2 className="font-display text-lg font-semibold">Keep your place</h2>
+                  <p className="mt-1.5 text-sm leading-relaxed opacity-85">
+                    Make a free account to save your place on every device, earn levels and badges, and keep a daily streak.
+                  </p>
+                  <Button asChild size="sm" className="mt-4 bg-gilt text-gilt-foreground hover:bg-gilt/90">
+                    <Link href={`/login?mode=signup&next=${encodeURIComponent(`/type/${book.id}`)}`}>Sign up free</Link>
+                  </Button>
+                </section>
+              )
+            )}
+
+            <section className="rounded-2xl border bg-card p-5 text-sm">
+              <h2 className="font-display text-lg font-semibold">This book</h2>
+              <dl className="mt-3 space-y-1.5 text-muted-foreground">
+                {chapter && (
+                  <div className="flex justify-between gap-3">
+                    <dt>Chapter</dt>
+                    <dd className="truncate text-right text-foreground">{chapter.t.split(' · ')[0].slice(0, 32)}</dd>
+                  </div>
+                )}
+                <div className="flex justify-between gap-3"><dt>Page</dt><dd className="text-foreground tabular-nums">{page.index + 1} of {page.count}</dd></div>
+                {chapter && chapterWordsLeft > 0 && (
+                  <div className="flex justify-between gap-3"><dt>Left in chapter</dt><dd className="text-foreground tabular-nums">{formatNumber(chapterWordsLeft)} words</dd></div>
+                )}
+                <div className="flex justify-between gap-3"><dt>Whole book</dt><dd className="text-foreground tabular-nums">{pct.toFixed(pct < 10 ? 2 : 1)}%</dd></div>
+                {etaMs !== null && remainingWords > 0 && (
+                  <div className="flex justify-between gap-3"><dt>To the end</dt><dd className="text-foreground tabular-nums">~{formatDuration(etaMs)}</dd></div>
+                )}
+              </dl>
+              <div className="mt-4 border-t pt-3 text-xs text-muted-foreground [&>span]:flex-wrap [&>span]:justify-start">
+                <SaveIndicator status={syncStatus} guest={isGuest} bookId={book.id} />
+              </div>
+            </section>
+          </aside>
+        </div>
       </div>
 
       <AlertDialog open={confirmRestart} onOpenChange={setConfirmRestart}>
@@ -926,15 +968,6 @@ function ChapterMenu({
         })}
       </DropdownMenuContent>
     </DropdownMenu>
-  )
-}
-
-function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint: string }) {
-  return (
-    <span title={hint} className="text-sm">
-      <span className="font-semibold text-foreground">{value}</span>
-      {label && <span className="ml-1 text-muted-foreground">{label}</span>}
-    </span>
   )
 }
 
@@ -1166,5 +1199,56 @@ function MistakeBanner({ expected, typed, back, blocked }: { expected: string; t
         <kbd className="kbd mx-0.5 text-foreground">{show(typed)}</kbd>. Press Backspace {back}× to fix it.
       </p>
     </div>
+  )
+}
+
+/** Today's words as a gold ring, with the streak */
+function GoalCard({ words, streak, frozen }: { words: number; streak: number; frozen: number }) {
+  const goal = DAILY_GOAL_WORDS
+  const frac = Math.min(1, words / goal)
+  const r = 30
+  const c = 2 * Math.PI * r
+  const left = Math.max(0, goal - words)
+  return (
+    <section className="flex items-center gap-4 rounded-2xl border bg-card p-5">
+      <svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label={`Daily goal ${Math.round(frac * 100)} percent done`} className="shrink-0">
+        <circle cx="38" cy="38" r={r} fill="none" strokeWidth="7" className="stroke-secondary" />
+        <circle
+          cx="38" cy="38" r={r} fill="none" strokeWidth="7" strokeLinecap="round"
+          strokeDasharray={`${frac * c} ${c}`} transform="rotate(-90 38 38)"
+          className="stroke-gilt transition-[stroke-dasharray] duration-500"
+        />
+        <text x="38" y="43" textAnchor="middle" className="fill-foreground font-display text-[15px] font-semibold">{Math.round(frac * 100)}%</text>
+      </svg>
+      <div className="min-w-0 text-sm">
+        <h2 className="font-display text-lg font-semibold">Daily goal</h2>
+        <p className="mt-0.5 leading-snug text-muted-foreground tabular-nums">
+          {formatNumber(Math.min(words, 99_999))} of {formatNumber(goal)} words.{' '}
+          {left > 0 ? `${formatNumber(left)} to go.` : 'Done for today.'}
+        </p>
+        {(streak > 0 || frozen > 0) && (
+          <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-gilt-ink">
+            <Flame className="h-3.5 w-3.5" aria-hidden="true" /> {streak}-day streak
+            {frozen > 0 && <span className="font-normal text-muted-foreground"> · a freeze saved it</span>}
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/** Level and XP on a dark leather card */
+function LevelCard({ xp }: { xp: number }) {
+  const l = levelFor(xp)
+  return (
+    <section className="rounded-2xl bg-[#2B2118] p-5 text-[#F4ECDD] dark:border dark:bg-card dark:text-foreground">
+      <h2 className="font-display text-lg font-semibold">Level {l.level} · {l.title}</h2>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/15">
+        <div className="h-full rounded-full bg-gilt transition-[width] duration-500" style={{ width: `${Math.min(100, (l.into / l.span) * 100)}%` }} />
+      </div>
+      <p className="mt-2 text-xs tabular-nums opacity-80">
+        {formatNumber(l.toNext)} XP to level {l.level + 1} · 1 XP a word, 250 a book
+      </p>
+    </section>
   )
 }

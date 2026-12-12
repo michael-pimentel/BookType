@@ -80,7 +80,7 @@ export default function FriendsClient({ userId, username, entries }: { userId: s
   return (
     <div className="min-h-[calc(100vh-4rem)]">
       <div className="container mx-auto max-w-3xl space-y-6 px-4 py-8">
-        <h1 className="font-book font-semibold text-3xl tracking-tight text-foreground sm:text-4xl">Friends</h1>
+        <h1 className="font-display font-semibold text-3xl tracking-tight text-foreground sm:text-4xl">Friends</h1>
 
         <Card>
           <CardHeader className="pb-3">

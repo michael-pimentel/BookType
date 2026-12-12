@@ -46,6 +46,10 @@ const config: Config = {
           DEFAULT: "hsl(var(--popover))",
           foreground: "hsl(var(--popover-foreground))",
         },
+        gilt: {
+          DEFAULT: "hsl(var(--gilt))",
+          foreground: "hsl(var(--gilt-foreground))",
+        },
         card: {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
@@ -55,7 +59,7 @@ const config: Config = {
         sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
         serif: ["var(--font-book)", "ui-serif", "Georgia", "serif"],
         book: ["var(--font-book)", "ui-serif", "Georgia", "serif"],
-        display: ["var(--font-book)", "ui-serif", "Georgia", "serif"],
+        display: ["var(--font-display)", "ui-serif", "Georgia", "serif"],
         readable: ["var(--font-readable)", "ui-sans-serif", "system-ui", "sans-serif"],
         classic: ["var(--font-classic)", "ui-serif", "Georgia", "serif"],
       },

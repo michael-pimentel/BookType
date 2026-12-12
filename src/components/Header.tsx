@@ -17,7 +17,9 @@ import { UserAvatar } from '@/components/UserAvatar'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { cn } from '@/lib/utils'
 import { PremiumMark } from '@/components/PremiumMark'
-import { BarChart3, BookOpen, Flag, Library, Users, Trophy, User, Settings, Sparkles, Target, LogOut, Menu, X } from 'lucide-react'
+import { Logo } from '@/components/Logo'
+import { useReaderBadge } from '@/hooks/useReaderBadge'
+import { BarChart3, Flag, Flame, Library, Users, Trophy, User, Settings, Sparkles, Target, LogOut, Menu, X } from 'lucide-react'
 
 const NAV = [
   { href: '/library', label: 'Library', icon: Library },
@@ -30,6 +32,7 @@ export default function Header() {
   const { user, profile, signOut, premium } = useAuth()
   const pathname = usePathname()
   const [menuOpen, setMenuOpen] = useState(false)
+  const badge = useReaderBadge(user?.id ?? null)
 
   useEffect(() => setMenuOpen(false), [pathname])
 
@@ -40,10 +43,7 @@ export default function Header() {
     <header data-focus-hide className="fixed top-0 z-50 w-full border-b border-border/70 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
       <div className="container mx-auto flex h-16 items-center justify-between px-4">
         <Link href={user ? '/library' : '/'} className="group flex items-center gap-2.5 rounded-md" aria-label="BookType home">
-          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <BookOpen className="h-[18px] w-[18px]" aria-hidden="true" />
-          </span>
-          <span className="font-book text-xl font-semibold tracking-tight text-foreground">BookType</span>
+          <Logo />
         </Link>
 
         <nav className="flex items-center gap-1 sm:gap-2" aria-label="Main navigation">
@@ -65,11 +65,32 @@ export default function Header() {
 
           <ThemeToggle />
 
+          {user && badge && badge.streak > 0 && (
+            <span
+              className="hidden items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-sm font-semibold tabular-nums sm:inline-flex"
+              title={`${badge.streak}-day streak. Type any day to keep it going.`}
+            >
+              <Flame className="h-3.5 w-3.5 text-gilt-ink" aria-hidden="true" /> {badge.streak}
+              <span className="sr-only">day streak</span>
+            </span>
+          )}
+
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="h-10 w-10 rounded-full p-0" aria-label="Account menu">
-                  <UserAvatar name={name} url={profile?.avatar_url} />
+                  <span className="relative">
+                    <UserAvatar name={name} url={profile?.avatar_url} />
+                    {badge && (
+                      <span
+                        className="absolute -bottom-1 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-background bg-primary px-1 font-display text-[10px] font-bold leading-none text-primary-foreground"
+                        aria-label={`Level ${badge.level}`}
+                        title={`Level ${badge.level} · ${badge.title}`}
+                      >
+                        {badge.level}
+                      </span>
+                    )}
+                  </span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-56" align="end">

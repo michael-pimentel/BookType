@@ -7,8 +7,10 @@ import { Button } from '@/components/ui/button'
 import { BookCover, bookPages, readingTime, type BookCardData } from '@/components/BookCard'
 import { supabase } from '@/lib/supabase'
 import { GENRE_LABELS } from '@/lib/genres'
-import { formatNumber } from '@/lib/text'
-import { X } from 'lucide-react'
+import { formatNumber, PAGE_CHARS } from '@/lib/text'
+import { cn } from '@/lib/utils'
+import { Check, X } from 'lucide-react'
+import type { Chapter } from '@/lib/chapters'
 
 /**
  * Book preview: cover, blurb and length, so you can decide before you start
@@ -16,16 +18,20 @@ import { X } from 'lucide-react'
  */
 export function BookDetail({ book, onClose }: { book: BookCardData; onClose: () => void }) {
   const [description, setDescription] = useState<string | null | undefined>(undefined)
+  const [chapterList, setChapterList] = useState<Chapter[] | null>(null)
 
   useEffect(() => {
     let cancelled = false
     supabase
       .from('books')
-      .select('description')
+      .select('description, chapters')
       .eq('id', book.id)
       .maybeSingle()
       .then(({ data }) => {
-        if (!cancelled) setDescription((data as { description?: string | null } | null)?.description ?? null)
+        if (cancelled) return
+        const row = data as { description?: string | null; chapters?: unknown } | null
+        setDescription(row?.description ?? null)
+        setChapterList(Array.isArray(row?.chapters) ? (row!.chapters as Chapter[]) : [])
       })
     return () => {
       cancelled = true
@@ -79,7 +85,7 @@ export function BookDetail({ book, onClose }: { book: BookCardData; onClose: () 
           </div>
 
           <div className="min-w-0 flex-1">
-            <h2 id="book-detail-title" className="pr-8 font-book text-2xl font-semibold leading-tight text-foreground sm:text-3xl">
+            <h2 id="book-detail-title" className="pr-8 font-display text-2xl font-semibold leading-tight text-foreground sm:text-3xl">
               {book.title}
             </h2>
             <p className="mt-1 text-muted-foreground">{book.author}</p>
@@ -109,6 +115,10 @@ export function BookDetail({ book, onClose }: { book: BookCardData; onClose: () 
               )}
             </div>
 
+            {chapterList && chapterList.length >= 2 && (
+              <Contents bookId={book.id} chapters={chapterList} total={book.char_count} position={p?.position ?? null} />
+            )}
+
             {inProgress && (
               <div className="mt-5">
                 <div className="mb-1 flex justify-between text-xs text-muted-foreground">
@@ -136,5 +146,54 @@ export function BookDetail({ book, onClose }: { book: BookCardData; onClose: () 
       </div>
     </div>,
     document.body
+  )
+}
+
+/**
+ * The book's contents, like the page at the front of a printed book: each
+ * chapter with its length in pages and where you are. Pick one to start
+ * typing there, so you can finish a sitting at the end of a chapter.
+ */
+function Contents({ bookId, chapters, total, position }: { bookId: string; chapters: Chapter[]; total: number; position: number | null }) {
+  let current = -1
+  if (position !== null) chapters.forEach((c, i) => { if (c.p <= position) current = i })
+  return (
+    <section className="mt-6 border-t pt-5" aria-labelledby="contents-title">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 id="contents-title" className="font-display text-lg font-semibold">Contents</h3>
+        <span className="text-xs text-muted-foreground">Pick a chapter to start there</span>
+      </div>
+      <ol className="mt-3 max-h-72 overflow-y-auto pr-1">
+        {chapters.map((c, i) => {
+          const end = i + 1 < chapters.length ? chapters[i + 1].p : total
+          const pages = Math.max(1, Math.round((end - c.p) / PAGE_CHARS))
+          const done = position !== null && position >= end
+          const here = i === current && !done
+          const title = c.t.length > 70 ? `${c.t.slice(0, 70)}…` : c.t
+          return (
+            <li key={c.p}>
+              <Link
+                // Your current chapter continues where you are, not at its start
+                href={here ? `/type/${bookId}` : `/type/${bookId}?chapter=${i}`}
+                className={cn(
+                  'group flex items-baseline gap-2 rounded-md px-2 py-2 text-sm transition-colors hover:bg-secondary',
+                  here && 'bg-secondary/70'
+                )}
+              >
+                <span className={cn('min-w-0 truncate', done ? 'text-muted-foreground' : 'text-foreground')}>{title}</span>
+                <span aria-hidden="true" className="mx-1 min-w-4 flex-1 translate-y-[-3px] border-b border-dotted border-muted-foreground/40" />
+                {done ? (
+                  <span className="flex shrink-0 items-center gap-1 text-xs text-success"><Check className="h-3.5 w-3.5" /> Done</span>
+                ) : here ? (
+                  <span className="shrink-0 rounded-full bg-gilt px-2 py-0.5 text-xs font-medium text-gilt-foreground">You’re here</span>
+                ) : (
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{pages} {pages === 1 ? 'page' : 'pages'}</span>
+                )}
+              </Link>
+            </li>
+          )
+        })}
+      </ol>
+    </section>
   )
 }

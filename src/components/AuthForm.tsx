@@ -141,7 +141,7 @@ export function AuthForm({ initialMode = 'signin', next = '/library' }: { initia
   return (
     <div className="space-y-5">
       <div className="space-y-1 text-center">
-        <h1 className="font-book font-semibold text-3xl tracking-tight">
+        <h1 className="font-display font-semibold text-3xl tracking-tight">
           {mode === 'signup' ? 'Create your account' : mode === 'signin' ? 'Welcome back' : 'Reset your password'}
         </h1>
         <p className="text-sm text-muted-foreground">

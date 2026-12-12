@@ -54,7 +54,7 @@ export default function ProfileClient({ profile, stats, weekStats, books, activi
           <CardContent className="flex flex-col gap-5 p-6 sm:flex-row sm:items-center">
             <UserAvatar name={name} url={profile.avatar_url} className="h-20 w-20 text-xl" />
             <div className="min-w-0 flex-1">
-              <h1 className="flex items-center gap-2 font-book font-semibold text-3xl tracking-tight text-foreground">
+              <h1 className="flex items-center gap-2 font-display font-semibold text-3xl tracking-tight text-foreground">
                 <span className="truncate">{name}</span>
                 {premium && (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-sans text-xs font-semibold text-amber-700 dark:text-amber-300">

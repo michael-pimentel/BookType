@@ -168,7 +168,7 @@ export default function LibraryClient({ signedIn, initialBooks, totalCount, shel
         <div className="container mx-auto max-w-7xl px-4 pb-6 pt-10">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h1 className="font-book font-semibold text-4xl tracking-tight text-foreground">Library</h1>
+              <h1 className="font-display font-semibold text-4xl tracking-tight text-foreground">Library</h1>
               <p className="mt-1.5 text-muted-foreground">
                 {totalCount.toLocaleString()} public-domain books. Start any chapter, type at your own pace.
               </p>
@@ -268,7 +268,7 @@ export default function LibraryClient({ signedIn, initialBooks, totalCount, shel
 
         <section ref={resultsRef} className="scroll-mt-20">
           <div className="mb-5 flex items-baseline justify-between gap-2">
-            <h2 className="font-book font-semibold text-2xl text-foreground">
+            <h2 className="font-display font-semibold text-2xl text-foreground">
               {filtering ? 'Results' : 'All books'}
             </h2>
             <span className="text-sm text-muted-foreground">
@@ -352,7 +352,7 @@ function ShelfRow({
     <section className="mb-12">
       <div className="mb-4 flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="font-book font-semibold text-xl text-foreground sm:text-2xl">{title}</h2>
+          <h2 className="font-display font-semibold text-xl text-foreground sm:text-2xl">{title}</h2>
           {subtitle && <p className="mt-0.5 truncate text-sm text-muted-foreground">{subtitle}</p>}
         </div>
         {onSeeAll && (

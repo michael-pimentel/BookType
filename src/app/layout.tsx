@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Atkinson_Hyperlegible, EB_Garamond, Inter, Literata } from 'next/font/google'
+import { Atkinson_Hyperlegible, EB_Garamond, Fraunces, Inter, Literata } from 'next/font/google'
 import './globals.css'
 import { Providers } from '@/components/Providers'
 import Header from '@/components/Header'
@@ -13,6 +13,7 @@ import { themeScript } from '@/lib/theme'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans' })
 const literata = Literata({ subsets: ['latin'], variable: '--font-book' })
+const fraunces = Fraunces({ subsets: ['latin'], variable: '--font-display', axes: ['opsz'] })
 // Premium reading fonts: not preloaded, so only people who pick them download them
 const readable = Atkinson_Hyperlegible({ subsets: ['latin'], weight: ['400', '700'], variable: '--font-readable', preload: false })
 const classic = EB_Garamond({ subsets: ['latin'], variable: '--font-classic', preload: false })
@@ -34,8 +35,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#faf8f4' },
-    { media: '(prefers-color-scheme: dark)', color: '#151312' },
+    { media: '(prefers-color-scheme: light)', color: '#f4ecdd' },
+    { media: '(prefers-color-scheme: dark)', color: '#1e1814' },
   ],
 }
 
@@ -47,7 +48,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {/* Sets the dark class before paint so there's no flash of the wrong theme */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className={`${inter.variable} ${literata.variable} ${readable.variable} ${classic.variable} font-sans min-h-screen bg-background antialiased`}>
+      <body className={`${inter.variable} ${literata.variable} ${fraunces.variable} ${readable.variable} ${classic.variable} font-sans min-h-screen bg-background antialiased`}>
         <Providers initialUser={user}>
           <Header />
           <main className="pt-16">{children}</main>

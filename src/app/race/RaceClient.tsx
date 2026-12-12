@@ -294,7 +294,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
     <div className="container mx-auto max-w-4xl px-4 py-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-book text-3xl font-semibold tracking-tight">Race</h1>
+          <h1 className="font-display text-3xl font-semibold tracking-tight">Race</h1>
           <p className="text-sm text-muted-foreground">
             A famous passage sized to about 25 seconds at your speed. Beat the pacers, then beat yourself.
           </p>
@@ -349,13 +349,13 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
               inputRef.current?.focus()
               if (phase === 'ready') start()
             }}
-            className="typing-box relative cursor-text select-none rounded-xl border bg-card px-6 py-6 font-book text-lg leading-[1.9] shadow-sm sm:px-10 sm:text-xl"
+            className="typing-box book-page relative cursor-text select-none rounded-[4px] px-6 py-6 font-book text-lg leading-[1.9] sm:px-10 sm:text-xl"
           >
             <Passage engine={engine} />
             {phase !== 'racing' && (
               <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-background/75 backdrop-blur-[2px]">
                 {phase === 'countdown' ? (
-                  <span className="font-book text-6xl font-semibold tabular-nums text-primary">{count || 'Go'}</span>
+                  <span className="font-display text-6xl font-semibold tabular-nums text-primary">{count || 'Go'}</span>
                 ) : (
                   <>
                     <Button size="lg" onClick={start}>Start race</Button>
@@ -443,7 +443,7 @@ function Results({
       <p className="text-sm font-medium uppercase tracking-[0.14em] text-muted-foreground">
         {PLACES[result.place - 1]} place{result.newBest && result.previousBest > 0 ? ' · new personal best' : ''}
       </p>
-      <p className="mt-2 font-book text-6xl font-semibold tabular-nums text-primary">
+      <p className="mt-2 font-display text-6xl font-semibold tabular-nums text-primary">
         {Math.round(result.wpm)}
         <span className="ml-2 text-2xl font-normal text-muted-foreground">wpm</span>
       </p>

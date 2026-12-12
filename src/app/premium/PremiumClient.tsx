@@ -35,7 +35,7 @@ export default function PremiumClient() {
         <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
           <Sparkles className="h-3.5 w-3.5" /> Premium
         </span>
-        <h1 className="mt-4 font-book text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">Type smarter, not just more</h1>
+        <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight text-foreground sm:text-5xl">Type smarter, not just more</h1>
         <p className="mx-auto mt-3 max-w-xl text-lg text-muted-foreground">
           See exactly which keys slow you down, drill them with real sentences, and make the page look the way you like.
         </p>
@@ -124,7 +124,7 @@ export default function PremiumClient() {
 
       {/* FAQ */}
       <div className="mx-auto mt-14 max-w-2xl">
-        <h2 className="text-center font-book text-2xl font-semibold text-foreground">Questions</h2>
+        <h2 className="text-center font-display text-2xl font-semibold text-foreground">Questions</h2>
         <dl className="mt-6 space-y-5">
           {FAQ.map(([q, a]) => (
             <div key={q}>

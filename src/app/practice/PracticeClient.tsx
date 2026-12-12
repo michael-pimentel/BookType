@@ -104,7 +104,7 @@ export default function PracticeClient({ keys, sentences }: { keys: KeyCounts; s
 
   return (
     <div className="container mx-auto max-w-4xl px-4 py-8">
-      <h1 className="flex items-center gap-2 font-book text-3xl font-semibold tracking-tight text-foreground">
+      <h1 className="flex items-center gap-2 font-display text-3xl font-semibold tracking-tight text-foreground">
         <Target className="h-7 w-7 text-primary" /> Weak-key practice
       </h1>
       <p className="mt-1 text-sm text-muted-foreground">
@@ -142,7 +142,7 @@ export default function PracticeClient({ keys, sentences }: { keys: KeyCounts; s
               ev.preventDefault()
               inputRef.current?.focus()
             }}
-            className="typing-box cursor-text select-none rounded-xl border bg-card px-6 py-6 font-book text-lg leading-[1.9] shadow-sm sm:px-10 sm:text-xl"
+            className="typing-box book-page cursor-text select-none rounded-[4px] px-6 py-6 font-book text-lg leading-[1.9] sm:px-10 sm:text-xl"
           >
             {done ? (
               <div className="py-4 text-center font-sans">
