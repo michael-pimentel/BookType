@@ -11,9 +11,10 @@ export interface RaceSaved {
   recent: string[] // passage ids, newest last
   speeds: number[] // recent race speeds, newest last: sets how long races are
   perfect: number // races with no wrong keys
+  daily: { date: string; best: number } | null // best on today's challenge passage
 }
 
-export const EMPTY_RACE: RaceSaved = { best: 0, races: 0, recent: [], speeds: [], perfect: 0 }
+export const EMPTY_RACE: RaceSaved = { best: 0, races: 0, recent: [], speeds: [], perfect: 0, daily: null }
 
 export function readRaceSaved(): RaceSaved {
   try {
@@ -21,7 +22,9 @@ export function readRaceSaved(): RaceSaved {
     if (s && typeof s.best === 'number' && typeof s.races === 'number' && Array.isArray(s.recent)) {
       const speeds = Array.isArray(s.speeds) ? s.speeds.filter((n: unknown) => typeof n === 'number' && n > 0) : []
       const perfect = typeof s.perfect === 'number' && s.perfect >= 0 ? s.perfect : 0
-      return { best: s.best, races: s.races, recent: s.recent, speeds, perfect }
+      const daily =
+        s.daily && typeof s.daily.date === 'string' && typeof s.daily.best === 'number' ? { date: s.daily.date, best: s.daily.best } : null
+      return { best: s.best, races: s.races, recent: s.recent, speeds, perfect, daily }
     }
   } catch {}
   return { ...EMPTY_RACE }
@@ -35,3 +38,13 @@ export function writeRaceSaved(s: RaceSaved) {
 }
 
 export const raceTotals = (s: RaceSaved): RaceTotals => ({ races: s.races, best: s.best, perfect: s.perfect })
+
+/** Today as YYYY-MM-DD (UTC, so everyone gets the same daily passage) */
+export const todayKey = () => new Date().toISOString().slice(0, 10)
+
+/** The same passage for everyone on a given day */
+export function dailyIndex(date: string, count: number): number {
+  let h = 2166136261
+  for (const ch of date) h = Math.imul(h ^ ch.charCodeAt(0), 16777619)
+  return (h >>> 0) % Math.max(1, count)
+}

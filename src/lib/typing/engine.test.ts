@@ -277,3 +277,18 @@ describe('editorial tags', () => {
     expect(e.cursor).toBe(17)
   })
 })
+
+describe('combo', () => {
+  it('counts correct keys in a row and resets on a mistake', () => {
+    const text = 'abcdef'
+    const e = new TypingEngine({ text, offset: 0, total: text.length, startPos: 0 })
+    for (const ch of 'abc') e.insert(ch, 0)
+    expect(e.combo).toBe(3)
+    e.insert('x', 0)
+    expect(e.combo).toBe(0)
+    e.backspace(0)
+    for (const ch of 'def') e.insert(ch, 0)
+    expect(e.combo).toBe(3)
+    expect(e.bestCombo).toBe(3)
+  })
+})

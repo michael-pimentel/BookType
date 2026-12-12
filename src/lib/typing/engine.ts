@@ -104,6 +104,9 @@ export class TypingEngine {
   keystrokes = 0
   correctKeystrokes = 0
   errors = 0
+  /** Correct keystrokes in a row, and the longest run this session */
+  combo = 0
+  bestCombo = 0
   activeMs = 0
   private lastActionAt: number | null = null
   /** activeMs value at each correct keystroke, for the rolling WPM */
@@ -302,11 +305,14 @@ export class TypingEngine {
     if (this.matches(ch, expected, this.cursor - 1)) {
       if (expected in LIGATURE_SECOND && ch !== expected) this.ligatureTail = LIGATURE_SECOND[expected]
       this.correctKeystrokes++
+      this.combo++
+      if (this.combo > this.bestCombo) this.bestCombo = this.combo
       this.correctTimes.push(this.activeMs)
       if (this.correctTimes.length > 400) this.correctTimes.splice(0, 200)
       this.skipTags()
     } else {
       this.errors++
+      this.combo = 0
       this.wrongCount++
       if (this.firstError === -1) this.firstError = idx
     }

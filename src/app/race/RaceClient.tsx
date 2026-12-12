@@ -5,12 +5,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Award, BookOpen, Flag, RotateCcw } from 'lucide-react'
+import { ArrowRight, Award, BookOpen, Flag, RotateCcw, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RaceEngine } from '@/lib/typing/raceEngine'
 import { cn } from '@/lib/utils'
 import { newlyEarned, raceBadges, type Badge } from '@/lib/progression'
-import { EMPTY_RACE, raceTotals, readRaceSaved, writeRaceSaved, type RaceSaved } from '@/lib/raceStore'
+import { dailyIndex, EMPTY_RACE, raceTotals, readRaceSaved, todayKey, writeRaceSaved, type RaceSaved } from '@/lib/raceStore'
+import { RaceExtras } from './RaceExtras'
 import { fitToPace, pacerProgress, paceFrom, pickPassage, placeOf, raceWpm, type Passage } from '@/lib/race'
 
 const COUNTDOWN = 3
@@ -38,6 +39,8 @@ interface Result {
   newBest: boolean
   previousBest: number
   badges: Badge[]
+  /** Today's challenge: your best on it before this race, or null if this wasn't it */
+  daily: { previous: number } | null
 }
 
 export default function RaceClient({ passages }: { passages: Passage[] }) {
@@ -47,6 +50,8 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
   const [now, setNow] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
   const [saved, setSaved] = useState<RaceSaved>(EMPTY_RACE)
+  // Set after mount (it depends on the date, which the server may see differently)
+  const [dailyId, setDailyId] = useState<string | null>(null)
   const [, setVersion] = useState(0)
 
   // The input handlers read these (state in a closure can be a render behind)
@@ -64,6 +69,7 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
   useEffect(() => {
     const s = readRaceSaved()
     setSaved(s)
+    setDailyId(passages[dailyIndex(todayKey(), passages.length)].id)
     const pace = paceFrom(s.speeds)
     const p = sized(pickPassage(passages, s.recent, Math.random, pace), pace)
     setPassage(p)
@@ -139,12 +145,16 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
     const wpm = raceWpm(e.correctChars, ms)
     const s = readRaceSaved()
     const believable = wpm <= MAX_BELIEVABLE_WPM
+    const today = todayKey()
+    const isDaily = passage.id === passages[dailyIndex(today, passages.length)].id
+    const dailyBefore = s.daily?.date === today ? s.daily.best : 0
     const nextSaved: RaceSaved = {
       best: believable ? Math.max(s.best, Math.round(wpm)) : s.best,
       races: s.races + 1,
       recent: [...s.recent.filter((id) => id !== passage.id), passage.id].slice(-12),
       speeds: believable ? [...s.speeds, Math.round(wpm)].slice(-10) : s.speeds,
       perfect: s.perfect + (believable && e.errors === 0 ? 1 : 0),
+      daily: isDaily && believable ? { date: today, best: Math.max(dailyBefore, Math.round(wpm)) } : s.daily,
     }
     const r: Result = {
       wpm,
@@ -154,12 +164,13 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
       newBest: believable && wpm > s.best,
       previousBest: s.best,
       badges: newlyEarned(raceBadges(raceTotals(s)), raceBadges(raceTotals(nextSaved))),
+      daily: isDaily ? { previous: dailyBefore } : null,
     }
     writeRaceSaved(nextSaved)
     setSaved(nextSaved)
     setResult(r)
     setPhase('done')
-  }, [passage])
+  }, [passage, passages])
 
   // Typing (same hidden-textarea approach as the book page)
   useEffect(() => {
@@ -364,6 +375,17 @@ export default function RaceClient({ passages }: { passages: Passage[] }) {
           </div>
         </div>
       )}
+
+      {phase !== 'racing' && phase !== 'countdown' && (
+        <RaceExtras
+          saved={saved}
+          daily={dailyId ? passages.find((p) => p.id === dailyId) ?? null : null}
+          onRaceDaily={() => {
+            const d = passages.find((p) => p.id === dailyId)
+            if (d) load(d)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -421,6 +443,16 @@ function Results({
         {result.accuracy.toFixed(1)}% accuracy · {words} words in {result.seconds.toFixed(1)}s
         {result.previousBest > 0 && !result.newBest && <> · best {result.previousBest} wpm</>}
       </p>
+      {result.daily && (
+        <p className="mt-3 text-sm font-medium text-primary">
+          Today&apos;s challenge
+          {Math.round(result.wpm) > result.daily.previous && result.daily.previous > 0
+            ? ` · beat your earlier ${result.daily.previous} wpm`
+            : result.daily.previous > 0
+            ? ` · your best today is ${result.daily.previous} wpm`
+            : ' · done! Come back tomorrow for a new one'}
+        </p>
+      )}
       {result.badges.length > 0 && (
         <div className="mx-auto mt-5 flex max-w-md flex-wrap justify-center gap-2">
           {result.badges.map((b) => (
@@ -437,6 +469,7 @@ function Results({
         <Button variant="outline" onClick={onAgain}>
           <RotateCcw className="h-4 w-4" /> Race this one again
         </Button>
+        <ShareButton text={`I typed ${words} words of ${passage.title} at ${Math.round(result.wpm)} WPM on BookType. Can you beat me?`} />
         <Button variant="ghost" asChild>
           <Link href={`/type/${passage.bookId}`}>
             <BookOpen className="h-4 w-4" /> Keep reading {passage.title.length > 30 ? 'the book' : passage.title}
@@ -447,5 +480,31 @@ function Results({
         <kbd className="kbd">Enter</kbd> next passage · <kbd className="kbd">Esc</kbd> race again
       </p>
     </div>
+  )
+}
+
+/** Share a result: the system share sheet where there is one, else copy it */
+function ShareButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  const share = async () => {
+    const url = `${window.location.origin}/race`
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'BookType race', text, url })
+        return
+      } catch {
+        // Cancelled or not allowed: fall back to copying
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${url}`)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {}
+  }
+  return (
+    <Button variant="outline" onClick={share}>
+      <Share2 className="h-4 w-4" /> {copied ? 'Copied!' : 'Share'}
+    </Button>
   )
 }

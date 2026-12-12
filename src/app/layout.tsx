@@ -7,6 +7,8 @@ import { getServerUser } from '@/lib/supabase-server'
 import { siteUrl } from '@/lib/env'
 import { SiteFooter } from '@/components/legal/SiteFooter'
 import { CookieNotice } from '@/components/legal/CookieNotice'
+import { ADSENSE_CLIENT } from '@/lib/site'
+import Script from 'next/script'
 import { themeScript } from '@/lib/theme'
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans' })
@@ -49,6 +51,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <SiteFooter />
           <CookieNotice />
         </Providers>
+        {ADSENSE_CLIENT && (
+          <Script
+            async
+            strategy="afterInteractive"
+            src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`}
+            crossOrigin="anonymous"
+          />
+        )}
       </body>
     </html>
   )

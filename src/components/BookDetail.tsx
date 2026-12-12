@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
-import { BookCover, readingTime, type BookCardData } from '@/components/BookCard'
+import { BookCover, bookPages, readingTime, type BookCardData } from '@/components/BookCard'
 import { supabase } from '@/lib/supabase'
 import { GENRE_LABELS } from '@/lib/genres'
 import { formatNumber } from '@/lib/text'
@@ -50,7 +50,7 @@ export function BookDetail({ book, onClose }: { book: BookCardData; onClose: () 
   const chapters = book.chapter_count ?? 0
   const genres = (book.genres ?? []).filter((g) => GENRE_LABELS[g]).slice(0, 3)
   const facts = [
-    `${formatNumber(words)} words`,
+    `${formatNumber(bookPages(book.char_count))} pages · ${formatNumber(words)} words`,
     `about ${readingTime(words)} to type`,
     chapters >= 2 ? `${chapters} chapters of ~${readingTime(words / chapters)}` : null,
   ].filter(Boolean)

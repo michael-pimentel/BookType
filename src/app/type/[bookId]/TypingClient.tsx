@@ -35,12 +35,13 @@ import { useToast } from '@/hooks/use-toast'
 import { clearGuestPosition, saveGuestPosition } from '@/lib/guestProgress'
 import { cn } from '@/lib/utils'
 import { tagMask } from '@/lib/tags'
+import { pageAt, pageCount } from '@/lib/pages'
 import { DailyGoal, LevelProgress } from '@/components/Progression'
 import { liveTotals, xpFrom, XP_PER_BOOK, type ReaderSnapshot } from '@/lib/progression'
 import { useProgressToasts } from '@/hooks/useProgressToasts'
 import {
   AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Cloud, CloudOff, FastForward, HardDrive, ListOrdered,
-  Loader2, Minus, Plus, RotateCcw, Settings2, Trophy, X,
+  Flame, Loader2, Minus, Plus, RotateCcw, Settings2, Sparkles, Trophy, X,
 } from 'lucide-react'
 
 interface Props {
@@ -60,9 +61,6 @@ interface Props {
 
 // Rendering window: only a few thousand characters around the caret are in
 // the DOM. The window start snaps to fixed blocks so it rarely moves.
-const BLOCK = 1500
-const BEHIND = 400
-const WINDOW = 4500
 // Fetch more text when the caret gets this close to the end of what's loaded
 const PREFETCH_AT = 15000
 const CHUNK = 60000
@@ -467,18 +465,46 @@ export default function TypingClient({
   }
 
   // ---- rendering window ------------------------------------------------------
+  // One page at a time: the page you're on, within the current chapter
   const cursor = engine.cursor
-  const windowStart = useMemo(() => {
-    let start = Math.max(engine.offset, Math.floor(Math.max(0, cursor - BEHIND) / BLOCK) * BLOCK)
-    if (start > engine.offset) {
-      // begin on a word boundary
-      const text = engine.slice(start, start + 200)
-      const sp = text.search(/[\s]/)
-      if (sp >= 0 && start + sp + 1 <= cursor) start += sp + 1
+  const sectionIdx = chapterIndexAt(chapters, engine.verified)
+  const sectionStart = sectionIdx >= 0 ? chapters[sectionIdx].p : 0
+  const sectionEnd = sectionIdx + 1 < chapters.length ? chapters[sectionIdx + 1].p : book.charCount
+  const page = pageAt((a, b) => engine.slice(a, b), sectionStart, sectionEnd, Math.min(engine.verified, sectionEnd - 1))
+  const windowStart = Math.max(engine.offset, page.start)
+  // Past the end of the page only to show mistakes typed beyond it
+  const windowEnd = Math.min(engine.loadedEnd, Math.max(page.end, cursor + 1))
+
+  // Turning the page: a quick look at how that page went
+  const [pageDone, setPageDone] = useState<PageDone | null>(null)
+  const pageSnap = useRef<{ start: number; index: number; engine: TypingEngine; ks: number; ok: number; ms: number; chars: number } | null>(null)
+  useEffect(() => {
+    const e = engineRef.current
+    const st = e.stats()
+    const prev = pageSnap.current
+    pageSnap.current = { start: page.start, index: page.index, engine: e, ks: e.keystrokes, ok: e.correctKeystrokes, ms: st.activeMs, chars: st.charsTyped }
+    // Only for pages finished by typing forward (not a jump, restart or new sitting)
+    if (!prev || prev.engine !== e || page.start <= prev.start) {
+      setPageDone(null)
+      return
     }
-    return start
-  }, [cursor, engine])
-  const windowEnd = Math.min(engine.loadedEnd, windowStart + WINDOW)
+    const ks = e.keystrokes - prev.ks
+    const chars = st.charsTyped - prev.chars
+    const ms = st.activeMs - prev.ms
+    if (ks < 40 || chars < 40) {
+      setPageDone(null)
+      return
+    }
+    const ok = e.correctKeystrokes - prev.ok
+    setPageDone({
+      page: prev.index + 1,
+      wpm: ms > 0 ? chars / 5 / (ms / 60000) : null,
+      accuracy: (ok / ks) * 100,
+      perfect: ok === ks,
+    })
+    const t = setTimeout(() => setPageDone(null), 4500)
+    return () => clearTimeout(t)
+  }, [page.start, page.index])
 
   // Started at Chapter 1: show the skipped front matter as untyped
   const muteBefore = storyStart && engine.startPos === storyStart.p ? storyStart.p : 0
@@ -594,9 +620,14 @@ export default function TypingClient({
     const wpm = engineRef.current.stats().wpm
     toast({
       title: `Finished ${chapters[prev].t.split(' · ')[0].slice(0, 60)}`,
-      description: `On to ${chapters[chapterIdx].t.split(' · ')[0].slice(0, 60)}.${wpm ? ` You're averaging ${Math.round(wpm)} WPM.` : ''}`,
+      description: (() => {
+        const nextLen = (chapterIdx + 1 < chapters.length ? chapters[chapterIdx + 1].p : book.charCount) - chapters[chapterIdx].p
+        const pages = pageCount(nextLen)
+        const mins = wpm ? Math.max(1, Math.round(nextLen / 5 / wpm)) : null
+        return `Next: ${chapters[chapterIdx].t.split(' · ')[0].slice(0, 60)}, ${pages} ${pages === 1 ? 'page' : 'pages'}${mins ? `, about ${mins} min at your ${Math.round(wpm!)} WPM` : ''}.`
+      })(),
     })
-  }, [chapterIdx, chapters, toast])
+  }, [chapterIdx, chapters, toast, book.charCount])
 
   const showFrontMatter =
     !!storyStart && !frontMatterDismissed && engine.verified < storyStart.p && showText && !conflict
@@ -667,6 +698,14 @@ export default function TypingClient({
             <Stat value={formatDuration(stats.activeMs)} label="" hint="Active typing time (pauses over 3s aren't counted)" />
             <Stat value={formatNumber(Math.round(stats.charsTyped / 5))} label="words" hint="Words typed this session (5 characters = 1 word)" />
             {stats.errors > 0 && <Stat value={stats.errors} label={stats.errors === 1 ? 'mistake' : 'mistakes'} hint="Wrong keys pressed this session" />}
+            {engine.combo >= 25 && (
+              <span
+                className="flex items-center gap-1 text-sm font-medium text-orange-600 dark:text-orange-400"
+                title={`Correct keys in a row. Your best this session: ${engine.bestCombo}`}
+              >
+                <Flame className="h-4 w-4" aria-hidden="true" /> {engine.combo} in a row
+              </span>
+            )}
           </div>
           <div className="flex flex-col items-end gap-1 text-right text-xs text-muted-foreground">
             {live && (
@@ -687,8 +726,10 @@ export default function TypingClient({
               {chapter.t.length > 48 ? `${chapter.t.slice(0, 48)}…` : chapter.t}
             </span>
           )}
-          {chapter && chapterWordsLeft > 0 && <> · {formatNumber(chapterWordsLeft)} words left in this chapter</>}
           {chapter ? ' · ' : ''}
+          <span className="text-foreground">Page {page.index + 1} of {page.count}</span>
+          {chapter && chapterWordsLeft > 0 && <> · {formatNumber(chapterWordsLeft)} words left in this chapter</>}
+          {' · '}
           {pct.toFixed(pct < 10 ? 2 : 1)}% of the book
           {etaMs !== null && remainingWords > 0 && <> · about {formatDuration(etaMs)} to the end at this pace</>}
         </p>
@@ -724,15 +765,14 @@ export default function TypingClient({
               ref={boxRef}
               onMouseDown={keepFocus}
               className={cn(
-                'typing-box relative h-[55vh] min-h-[320px] cursor-text select-none overflow-y-auto whitespace-pre-wrap break-words rounded-2xl border bg-card px-6 py-6 leading-[1.95] shadow-sm sm:px-12',
+                'typing-box relative max-h-[70vh] min-h-[320px] cursor-text select-none overflow-y-auto whitespace-pre-wrap break-words rounded-2xl border bg-card px-6 py-6 leading-[1.95] shadow-sm sm:px-12',
                 fontClass,
                 SIZES[prefs.size],
                 focused ? 'border-primary/40 ring-2 ring-primary/15' : 'border-border'
               )}
             >
-              {windowStart > 0 && <span className="todo">… </span>}
-              {nodes}
-              {windowEnd < book.charCount && <span className="todo"> …</span>}
+              <span key={page.start} className="animate-fade-in">{nodes}</span>
+              {pageDone && <PageDoneBadge done={pageDone} />}
               {loadingMore && cursor >= engine.loadedEnd && (
                 <span className="ml-2 inline-flex items-center text-sm text-muted-foreground"><Loader2 className="mr-1 h-3 w-3 animate-spin" />Loading…</span>
               )}
@@ -957,6 +997,31 @@ function CompletionCard({
         )}
       </CardContent>
     </Card>
+  )
+}
+
+interface PageDone {
+  page: number
+  wpm: number | null
+  accuracy: number
+  perfect: boolean
+}
+
+/** The little "page done" note in the corner of the page */
+function PageDoneBadge({ done }: { done: PageDone }) {
+  return (
+    <span
+      role="status"
+      className={cn(
+        'pointer-events-none absolute right-4 top-3 inline-flex animate-fade-in items-center gap-1.5 rounded-full border px-3 py-1 font-sans text-xs font-medium shadow-sm',
+        done.perfect ? 'border-amber-400/50 bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' : 'bg-card text-foreground'
+      )}
+    >
+      {done.perfect ? <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> : <CheckCircle2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />}
+      {done.perfect ? 'Perfect page' : `Page ${done.page} done`}
+      {done.wpm !== null && <span className="tabular-nums">· {Math.round(done.wpm)} wpm</span>}
+      {!done.perfect && <span className="tabular-nums">· {done.accuracy.toFixed(0)}%</span>}
+    </span>
   )
 }
 

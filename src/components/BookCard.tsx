@@ -5,6 +5,7 @@ import { formatNumber } from '@/lib/text'
 import { GENRE_LABELS } from '@/lib/genres'
 import { cn } from '@/lib/utils'
 import { BookDetail } from '@/components/BookDetail'
+import { PAGE_CHARS } from '@/lib/pages'
 import { Check, Lock } from 'lucide-react'
 
 export interface BookCardData {
@@ -29,11 +30,17 @@ export function readingTime(words: number): string {
   return `${h < 10 ? h.toFixed(1).replace(/\.0$/, '') : Math.round(h)} h`
 }
 
-/** "24 chapters · ~25 min each" or "~3 h" */
+/** Roughly how many typing pages a book has (pages are split per chapter) */
+export function bookPages(charCount: number): number {
+  return Math.max(1, Math.round(charCount / PAGE_CHARS))
+}
+
+/** "24 chapters · 180 pages" or "40 pages · ~1.5 h" */
 export function lengthLabel(charCount: number, chapters?: number): string {
-  const words = charCount / 5
-  if (chapters && chapters >= 2) return `${chapters} chapters · ~${readingTime(words / chapters)} each`
-  return `~${readingTime(words)} total`
+  const pages = bookPages(charCount)
+  const p = `${pages.toLocaleString('en-US')} ${pages === 1 ? 'page' : 'pages'}`
+  if (chapters && chapters >= 2) return `${chapters} chapters · ${p}`
+  return `${p} · ~${readingTime(charCount / 5)}`
 }
 
 // Muted cloth-binding colours for books without cover art, picked by a hash of the title

@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase'
 import { formatNumber } from '@/lib/text'
 import { cn } from '@/lib/utils'
 import { num, type LeaderboardMetric, type LeaderboardRange, type LeaderboardRow } from '@/types'
+import { LeaderboardSidebar } from './LeaderboardSidebar'
 import { Crown, Loader2, Medal, Trophy } from 'lucide-react'
 
 const METRICS: { id: LeaderboardMetric; label: string; help: string }[] = [
@@ -65,7 +66,7 @@ export default function LeaderboardClient({
 
   return (
     <div className="min-h-[calc(100vh-4rem)]">
-      <div className="container mx-auto max-w-4xl px-4 py-8">
+      <div className="container mx-auto max-w-6xl px-4 py-8">
         <div className="mb-6">
           <h1 className="flex items-center gap-2 font-book font-semibold text-3xl tracking-tight text-foreground sm:text-4xl">
             <Trophy className="h-7 w-7 text-amber-500" /> Leaderboard
@@ -87,45 +88,50 @@ export default function LeaderboardClient({
           </div>
         )}
 
-        <Card>
-          <CardContent className="p-0">
-            {loading ? (
-              <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-            ) : top.length === 0 ? (
-              <div className="py-16 text-center">
-                <p className="text-muted-foreground">
-                  {friendsOnly ? 'No friends on the board yet.' : 'Nobody has typed in this period yet. Be the first!'}
-                </p>
-                <div className="mt-4 flex justify-center gap-2">
-                  <Button asChild><Link href="/library">Start typing</Link></Button>
-                  {friendsOnly && <Button asChild variant="outline"><Link href="/friends">Invite friends</Link></Button>}
-                </div>
-              </div>
-            ) : (
-              <ol className="divide-y">
-                {top.length >= 3 && (
-                  <li className="bg-paper px-4 pb-2 pt-8">
-                    <Podium rows={top.slice(0, 3)} primary={primary} unit={primaryUnit} currentUserId={currentUserId} />
-                  </li>
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div>
+            <Card>
+              <CardContent className="p-0">
+                {loading ? (
+                  <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+                ) : top.length === 0 ? (
+                  <div className="py-16 text-center">
+                    <p className="text-muted-foreground">
+                      {friendsOnly ? 'No friends on the board yet.' : 'Nobody has typed in this period yet. Be the first!'}
+                    </p>
+                    <div className="mt-4 flex justify-center gap-2">
+                      <Button asChild><Link href="/library">Start typing</Link></Button>
+                      {friendsOnly && <Button asChild variant="outline"><Link href="/friends">Invite friends</Link></Button>}
+                    </div>
+                  </div>
+                ) : (
+                  <ol className="divide-y">
+                    {top.length >= 3 && (
+                      <li className="bg-paper px-4 pb-2 pt-8">
+                        <Podium rows={top.slice(0, 3)} primary={primary} unit={primaryUnit} currentUserId={currentUserId} />
+                      </li>
+                    )}
+                    {(top.length >= 3 ? top.slice(3) : top).map((r) => (
+                      <Row key={r.user_id} row={r} primary={primary(r)} unit={primaryUnit} metric={metric} isMe={r.user_id === currentUserId} />
+                    ))}
+                    {meOutside && (
+                      <>
+                        <li className="py-1 text-center text-xs text-muted-foreground">…</li>
+                        <Row row={me} primary={primary(me)} unit={primaryUnit} metric={metric} isMe />
+                      </>
+                    )}
+                  </ol>
                 )}
-                {(top.length >= 3 ? top.slice(3) : top).map((r) => (
-                  <Row key={r.user_id} row={r} primary={primary(r)} unit={primaryUnit} metric={metric} isMe={r.user_id === currentUserId} />
-                ))}
-                {meOutside && (
-                  <>
-                    <li className="py-1 text-center text-xs text-muted-foreground">…</li>
-                    <Row row={me} primary={primary(me)} unit={primaryUnit} metric={metric} isMe />
-                  </>
-                )}
-              </ol>
+              </CardContent>
+            </Card>
+            {!currentUserId && (
+              <p className="mt-6 text-center text-sm text-muted-foreground">
+                <Link href="/login?mode=signup&next=/leaderboard" className="font-medium text-primary hover:underline">Sign up</Link> to get on the board.
+              </p>
             )}
-          </CardContent>
-        </Card>
-        {!currentUserId && (
-          <p className="mt-6 text-center text-sm text-muted-foreground">
-            <Link href="/login?mode=signup&next=/leaderboard" className="font-medium text-primary hover:underline">Sign up</Link> to get on the board.
-          </p>
-        )}
+          </div>
+          <LeaderboardSidebar signedIn={!!currentUserId} players={rows.length} />
+        </div>
       </div>
     </div>
   )
