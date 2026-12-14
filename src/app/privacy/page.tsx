@@ -71,8 +71,14 @@ export default function PrivacyPage() {
       <p>These companies process data for us, only to provide BookType:</p>
       <ul>
         <li><strong>Supabase</strong>: our database, login system and file storage.</li>
-        <li><strong>Vercel</strong>: hosts the website.</li>
-        <li><strong>Google</strong>: only if you choose &ldquo;Continue with Google&rdquo;.</li>
+        <li>
+          <strong>Vercel</strong>: hosts the website, and counts visits with Vercel Web Analytics. That uses no cookies
+          and stores no personal data: we only see totals, like how many people opened a page and which site sent them.
+        </li>
+        <li>
+          <strong>Google</strong>: only if you choose &ldquo;Continue with Google&rdquo; or its quick sign-in box. The
+          box is only shown if you&apos;re signed out and have allowed optional storage on our Cookies page.
+        </li>
         <li>
           <strong>Lemon Squeezy</strong>: only if you buy Premium. They take the payment as the seller (merchant of
           record) and handle receipts and sales tax under their own privacy policy. We receive your email address, your

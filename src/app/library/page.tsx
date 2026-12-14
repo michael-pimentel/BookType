@@ -71,13 +71,13 @@ export default async function LibraryPage() {
   const guestIds = Object.keys(guest).filter((id) => guest[id] > 0)
 
   if (user) {
-    const loadProgress = () =>
-      supabase
-        .from('progress')
-        .select(`book_id, position, completed, times_completed, updated_at, book:books(${BOOK_COLUMNS})`)
-        .eq('user_id', user.id)
-        .order('updated_at', { ascending: false })
-        .limit(200)
+    const loadProgress = async () => {
+      const q = (cols: string) =>
+        supabase.from('progress').select(cols).eq('user_id', user.id).order('updated_at', { ascending: false }).limit(200)
+      // `hidden` comes with migration 007; without it, load the rest
+      const withHidden = await q(`book_id, position, completed, times_completed, updated_at, hidden, book:books(${BOOK_COLUMNS})`)
+      return withHidden.error ? q(`book_id, position, completed, times_completed, updated_at, book:books(${BOOK_COLUMNS})`) : withHidden
+    }
     const [p, mine, snapshot] = await Promise.all([
       loadProgress(),
       supabase.from('books').select(BOOK_COLUMNS).eq('created_by', user.id).eq('is_public', false).order('created_at', { ascending: false }),
@@ -120,6 +120,7 @@ export default async function LibraryPage() {
       ...p.book!,
       progress: { position: p.position, completed: p.completed, times_completed: p.times_completed },
       updated_at: p.updated_at,
+      hidden: !!(p as { hidden?: boolean }).hidden,
     }))
 
   return (

@@ -375,3 +375,26 @@
 @media (prefers-reduced-motion: reduce) {
   [class*='racer-bob'] { animation: none !important; }
 }
+
+/* Combo flame: flickers faster as it heats up (--flicker), pops at a new stage */
+@keyframes combo-flicker {
+  0%, 100% { transform: scaleY(1) skewX(0deg); }
+  25% { transform: scaleY(1.06) skewX(-2deg); }
+  50% { transform: scaleY(0.96) skewX(1.5deg); }
+  75% { transform: scaleY(1.04) skewX(-1deg); }
+}
+@keyframes combo-core {
+  0%, 100% { opacity: 1; transform: translateY(0); }
+  50% { opacity: 0.85; transform: translateY(1px); }
+}
+@keyframes combo-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+.combo-flame { animation: combo-flicker var(--flicker, 1s) ease-in-out infinite; transform-box: fill-box; }
+.combo-flame .combo-core { animation: combo-core calc(var(--flicker, 1s) * 0.7) ease-in-out infinite; transform-box: fill-box; }
+@media (prefers-reduced-motion: reduce) {
+  .combo-flame, .combo-flame .combo-core { animation: none; }
+  [class*='combo-pop'] { animation: none !important; }
+}

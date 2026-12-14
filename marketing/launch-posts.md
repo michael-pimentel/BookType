@@ -1,106 +1,78 @@
-# BookType launch posts
+# Launch posts (drafts)
 
-Link: https://book-type-phi.vercel.app
-
-Order to post in: r/SideProject and Show HN first (most tolerant of self-promo, good for feedback), then r/typing and r/InternetIsBeautiful once a few strangers have used it without problems. Space posts a day or two apart so you can answer comments.
-
-Before each post: read the subreddit's sidebar rules (they change), post from your own account, and reply to comments for the first couple of hours. That matters more than the wording.
-
-**Skip:** r/books, r/suggestmeabook, r/booksuggestions. They ban self-promotion and will remove the post.
+Drafts to post yourself once the domain is connected. Swap in the real link
+(`https://chaptertype.com` or the current address). Before posting, read
+each community's self-promotion rules and post as yourself, not as a brand.
+Put a live race link in your first comment so people can race each other
+straight away (Race → With friends → Create a room → Copy invite link).
 
 ---
 
-## r/SideProject
+## Reddit: r/MechanicalKeyboards (or r/typing)
 
-**Title:** I built BookType: type out entire classic novels and track your real WPM
+**Title:** I made a typing site where you type real books, now with live races against friends
 
-Hey all. I wanted something between a typing test and reading, so I built BookType. You pick a book and type it start to finish, at your own pace.
+I wanted something to type on my boards that wasn't random word lists, so I
+built BookType: you type classic novels (Pride and Prejudice, Dracula,
+Frankenstein, 800+ more) a page at a time, chapter by chapter, and it saves
+your place.
 
-- 353 public-domain books (Austen, Dickens, Doyle, Shelley…), plus you can import any Project Gutenberg book or paste your own text (private to you)
-- Progress saves automatically, so you can type a chapter a day and pick up where you left off
-- Stats aim to be honest: WPM only counts correctly typed text and only time you're actually typing, so going to get coffee doesn't wreck your average
-- Profiles, friends, a leaderboard, and invite links
-- You can try it without an account
+Other bits:
+- Races on famous passages, timed tests (15/30/60/120 s) and a speed graph after each run
+- Live races with friends: send a link, no account needed
+- A combo meter that heats up the longer you go without a mistake
+- Mistakes stay marked and you keep going, no forced backspacing
 
-Stack: Next.js 15, Supabase (Postgres + auth), Vercel.
+It's free. I'd love feedback from people who type a lot, especially on how
+the speed numbers compare to other sites.
 
-It's free and I'd love feedback, especially on how the typing feels and anything that breaks. https://book-type-phi.vercel.app
-
----
-
-## Show HN (news.ycombinator.com/submit)
-
-**Title:** Show HN: BookType – Type out whole public-domain books, with honest WPM stats
-
-**URL:** https://book-type-phi.vercel.app
-
-**First comment (post right after submitting):**
-
-I built this because typing tests are short and random, and I wanted to practice on something I'd actually read. BookType lets you type an entire book, a bit at a time, and keeps your place.
-
-A few details that may interest HN:
-
-- WPM = correctly typed characters / 5 / active minutes. Gaps between keystrokes are capped at 3 seconds, so pauses don't count, and accuracy is measured over every keystroke rather than the final text.
-- You can't save a position past an uncorrected error, and the server rejects sessions that are physically implausible, so the leaderboard can't be faked by editing requests.
-- Books are loaded in chunks and only a window of the text is in the DOM, so a 200k-word novel stays responsive.
-- Text is normalized (curly quotes → straight, em dashes etc.) so you don't need special keys.
-
-Next.js + Supabase with row-level security; all scoring happens in Postgres functions. You can try it without signing up. Feedback welcome.
+[link]
 
 ---
 
-## r/typing
+## Reddit: r/SideProject
 
-**Title:** Made a site for typing entire books, with progress saving and pause-proof WPM
+**Title:** BookType: typing practice with real books (and live races with friends)
 
-I got bored of 60-second tests, so I made BookType: you choose a book and type it from start to finish over as many sessions as you want.
+Solo project. You type public-domain classics one page at a time, race famous
+passages, or race your friends live with a shared link. Built with Next.js
+and Supabase. Happy to answer questions about how it's built, and I'd really
+like to hear what would make you come back to it.
 
-What might matter to people here:
-- Net WPM uses only correct characters and ignores pauses (anything over 3 s between keys isn't counted)
-- Accuracy counts every keystroke, including ones you backspaced
-- A rolling WPM for the last 10 seconds alongside your session average
-- Mistakes must be fixed to move on (after 8 wrong characters it stops you), Ctrl/⌥+Backspace deletes a word
-- Curly quotes and dashes are converted, so it's all standard keys
-- 353 classics, or import any Gutenberg book / paste your own text
-
-Free, no signup needed to try: https://book-type-phi.vercel.app
-
-Curious how the WPM compares with what you get on Monkeytype.
+[link]
 
 ---
 
-## r/InternetIsBeautiful
+## Hacker News
 
-(Their rules usually require that the site works without signing up — guest mode covers this. Keep it short and non-salesy; check the current rules first.)
+**Title:** Show HN: Type your way through 800 classic books
 
-**Title:** BookType – pick a classic novel and type it out word by word, at your own pace
+**Text:**
+BookType is typing practice using public-domain books from Project Gutenberg.
+You type a novel one page at a time, chapter by chapter, and it keeps your
+place in every chapter. There are also races on famous passages, timed tests,
+and live races with friends over a shared link (Supabase Realtime, no account
+needed to join).
 
-**Link:** https://book-type-phi.vercel.app
+Things I'd like feedback on: whether net WPM over correct characters feels
+right compared to other typing tests, and whether typing whole books keeps
+people coming back the way it does for me.
 
----
-
-## r/webdev (only on Showoff Saturday)
-
-**Title:** [Showoff Saturday] BookType – a typing site for whole books (Next.js 15 + Supabase)
-
-Built a site where you type out entire novels. The interesting technical bits:
-
-- Only ~4,500 characters are rendered at a time, so even very long books stay at 60fps
-- Books stream in 60k-character chunks from a Postgres function
-- Typing input uses `beforeinput` on a hidden textarea (blocks paste, handles IME/dead keys)
-- Progress saves are debounced, retried, and flushed with `sendBeacon` when you close the tab
-- All scoring is done in Postgres with row-level security, so clients can't write stats directly
-
-https://book-type-phi.vercel.app. Happy to answer questions about any of it.
+[link]
 
 ---
 
-## Short version (X/Twitter, Bluesky, Discord, group chats)
+## Product Hunt (once share images and the domain are live)
 
-I made BookType: type out entire classic novels, at your own pace. Progress saves, WPM ignores your pauses, and you can race friends on the leaderboard. Free, no signup to try → https://book-type-phi.vercel.app
+**Tagline:** Type your way through great books
+
+**Description:** Typing practice with 800+ classic novels. Type a book a page
+at a time, race famous passages, take timed tests, and race your friends live
+with a link. Levels, badges, streaks and a combo meter that heats up as you go.
+Free, no account needed to start.
 
 ---
 
-## Message to friends
+## Short message for friends and group chats
 
-Hey! I built a website where you type out whole books (Sherlock Holmes, Pride and Prejudice, etc.) and it tracks your speed and saves your place. Would love for you to try it and tell me what breaks: [your invite link from your profile page]
+I made a typing game with real books. Race me? [room link]

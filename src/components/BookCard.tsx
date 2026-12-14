@@ -5,6 +5,7 @@ import { formatNumber, PAGE_CHARS } from '@/lib/text'
 import { GENRE_LABELS } from '@/lib/genres'
 import { cn } from '@/lib/utils'
 import { BookDetail } from '@/components/BookDetail'
+import { BookMenu } from '@/components/BookMenu'
 import { Check, Lock } from 'lucide-react'
 
 export interface BookCardData {
@@ -98,21 +99,28 @@ export function BookCover({
 
 export function BookCard({ book, compact, eager }: { book: BookCardData; compact?: boolean; eager?: boolean }) {
   const [open, setOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const p = book.progress
   const pct = p ? Math.min(100, (p.position / Math.max(1, book.char_count)) * 100) : 0
   const inProgress = !!p && p.position > 0 && p.position < book.char_count
   const genre = book.genres?.[0]
 
   return (
-    <>
+    <div
+      className={cn('group/card relative', compact && 'w-[136px] shrink-0 snap-start sm:w-[150px]')}
+      // Right-click opens the book menu
+      onContextMenu={(e) => {
+        e.preventDefault()
+        setMenuOpen(true)
+      }}
+    >
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-label={`${book.title} by ${book.author}`}
         className={cn(
-          'group block w-full rounded-md text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background',
-          compact && 'w-[136px] shrink-0 snap-start sm:w-[150px]'
+          'group block w-full rounded-md text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background'
         )}
       >
         <div className="relative transition-transform duration-200 ease-out group-hover:-translate-y-1">
@@ -143,8 +151,9 @@ export function BookCard({ book, compact, eager }: { book: BookCardData; compact
           </p>
         </div>
       </button>
+      <BookMenu book={book} open={menuOpen} onOpenChange={setMenuOpen} onDetails={() => setOpen(true)} className="absolute left-2 top-2 z-10" />
       {open && <BookDetail book={book} onClose={() => setOpen(false)} />}
-    </>
+    </div>
   )
 }
 

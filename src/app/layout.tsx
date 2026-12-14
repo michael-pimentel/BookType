@@ -7,6 +7,7 @@ import { getServerUser } from '@/lib/supabase-server'
 import { siteUrl } from '@/lib/env'
 import { SiteFooter } from '@/components/legal/SiteFooter'
 import { CookieNotice } from '@/components/legal/CookieNotice'
+import { GoogleOneTap } from '@/components/GoogleOneTap'
 import { ADSENSE_CLIENT } from '@/lib/site'
 import Script from 'next/script'
 import { themeScript } from '@/lib/theme'
@@ -54,7 +55,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <main className="pt-16">{children}</main>
           <SiteFooter />
           <CookieNotice />
+          <GoogleOneTap />
         </Providers>
+        {/* Cookie-free visit counts: Vercel Web Analytics (turn it on in the Vercel project) */}
+        {process.env.VERCEL && <Script src="/_vercel/insights/script.js" strategy="afterInteractive" />}
         {ADSENSE_CLIENT && (
           <Script
             async

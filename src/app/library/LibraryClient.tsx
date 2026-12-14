@@ -18,6 +18,8 @@ import { ChevronRight, Dices, Loader2, Plus, Search, X } from 'lucide-react'
 export interface ContinueItem extends BookSummary {
   progress: { position: number; completed: boolean; times_completed: number }
   updated_at: string
+  /** Taken off the Continue typing shelf (book menu) */
+  hidden?: boolean
 }
 
 type Sort = 'popular' | 'title' | 'short' | 'long' | 'new'
@@ -72,7 +74,7 @@ export default function LibraryClient({ signedIn, initialBooks, totalCount, shel
   const progressById = useMemo(() => new Map(continueItems.map((c) => [c.id, c.progress])), [continueItems])
   const withProgress = (b: BookSummary): BookCardData => ({ ...b, progress: progressById.get(b.id) ?? null })
 
-  const inProgress = continueItems.filter((c) => c.progress.position > 0 && c.progress.position < c.char_count)
+  const inProgress = continueItems.filter((c) => !c.hidden && c.progress.position > 0 && c.progress.position < c.char_count)
   const finished = continueItems.filter(
     (c) => c.progress.completed && !(c.progress.position > 0 && c.progress.position < c.char_count)
   )

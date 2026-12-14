@@ -18,13 +18,15 @@ const ROWS: [string, string, string, string][] = [
   ['bt_consent (local storage)', 'Remembers your choice on this page', 'Essential', 'Until you clear it'],
   ['bt_guest_pos (cookie)', 'Your place in each book when you aren’t signed in', 'Optional', '1 year'],
   ['bt_race (local storage)', 'Your race history, best speed and race badges', 'Optional', 'Until you clear it'],
+  ['bt_race_name, bt_race_guest (session storage)', 'Your name and racer id in a friends’ race room, if you aren’t signed in', 'Essential', 'Until you close the tab'],
+  ['g_state (cookie, set by Google)', 'Google’s quick sign-in box: remembers if you closed it, so it doesn’t keep asking. Only shown if you allow optional storage and aren’t signed in', 'Optional', 'Up to 6 months'],
 ]
 
 export default function CookiesPage() {
   return (
     <LegalPage
       title="Cookies and storage"
-      intro="BookType doesn't use advertising, analytics or tracking cookies. It only keeps what it needs to sign you in and remember your settings and progress."
+      intro="BookType doesn't use advertising or tracking cookies. It only keeps what it needs to sign you in and remember your settings and progress. Visits are counted anonymously without cookies."
     >
       <h2>Your choices</h2>
       <CookiePreferences />

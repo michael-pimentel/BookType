@@ -21,8 +21,9 @@ import { PassageText } from './PassageText'
 import { ModeSwitch, type RaceMode } from './ModeSwitch'
 import { SmoothCaret } from '@/components/SmoothCaret'
 import { RaceTrack, type Lane } from '@/components/RaceTrack'
+import { sharePath } from '@/lib/share'
 import { readSmoothCaret } from '@/lib/appearance'
-import { summarizeRun, type KeyEvent, type RunSummary } from '@/lib/runStats'
+import { summarizeRun, TIMED_DURATIONS, type KeyEvent, type RunSummary, type TimedDuration } from '@/lib/runStats'
 import { fitToPace, pacerProgress, paceFrom, pickPassage, placeOf, raceWpm, type Passage } from '@/lib/race'
 
 const COUNTDOWN = 3
@@ -58,13 +59,23 @@ interface Result {
 export default function RaceClient({ passages }: { passages: Passage[] }) {
   // Each mode mounts fresh, so neither one's keyboard handling leaks into the other
   const [mode, setMode] = useState<RaceMode>('race')
+  // Share links open a timed test of the shared length: /race?mode=timed&t=30
+  const [timedLength, setTimedLength] = useState<TimedDuration | undefined>(undefined)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('mode') === 'timed') {
+      const t = Number(q.get('t'))
+      if ((TIMED_DURATIONS as readonly number[]).includes(t)) setTimedLength(t as TimedDuration)
+      setMode('timed')
+    } else if (q.get('mode') === 'friends') setMode('friends')
+  }, [])
   const modeSwitch = <ModeSwitch mode={mode} onChange={setMode} />
   return (
     <div className="container mx-auto max-w-4xl px-4 py-8">
       {mode === 'race' ? (
         <PassageRace passages={passages} modeSwitch={modeSwitch} />
       ) : mode === 'timed' ? (
-        <TimedTest passages={passages} modeSwitch={modeSwitch} />
+        <TimedTest passages={passages} modeSwitch={modeSwitch} initialDuration={timedLength} />
       ) : (
         <>
           {modeSwitch}
@@ -116,7 +127,9 @@ function PassageRace({ passages, modeSwitch }: { passages: Passage[]; modeSwitch
     setSaved(s)
     setDailyId(dailyPassage(passages, todayKey()).id)
     const pace = paceFrom(s.speeds)
-    const p = sized(pickPassage(passages, s.recent, Math.random, pace), pace)
+    // A share link names its passage (/race?p=1342-0): race that one
+    const wanted = passages.find((x) => x.id === new URLSearchParams(window.location.search).get('p'))
+    const p = sized(wanted ?? pickPassage(passages, s.recent, Math.random, pace), pace)
     setPassage(p)
     engineRef.current = newEngine(p.text)
     setVersion((v) => v + 1)
@@ -517,7 +530,14 @@ function Results({
         <Button variant="outline" onClick={onAgain}>
           <RotateCcw className="h-4 w-4" /> Race this one again
         </Button>
-        <ShareButton text={`I typed ${words} words of ${passage.title} at ${Math.round(result.wpm)} WPM on BookType. Can you beat me?`} />
+        <ShareButton
+          text={
+            result.daily
+              ? `I did today's BookType challenge (${passage.title}) at ${Math.round(result.wpm)} WPM. Can you beat me?`
+              : `I typed ${words} words of ${passage.title} at ${Math.round(result.wpm)} WPM on BookType. Can you beat me?`
+          }
+          path={sharePath({ kind: result.daily ? 'daily' : 'race', passageId: passage.id, wpm: result.wpm, accuracy: result.accuracy })}
+        />
         <Button variant="ghost" asChild>
           <Link href={`/type/${passage.bookId}`}>
             <BookOpen className="h-4 w-4" /> Keep reading {passage.title.length > 30 ? 'the book' : passage.title}

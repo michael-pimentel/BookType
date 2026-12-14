@@ -35,6 +35,9 @@ import { useToast } from '@/hooks/use-toast'
 import { clearGuestPosition, saveGuestPosition } from '@/lib/guestProgress'
 import { cn } from '@/lib/utils'
 import { tagMask } from '@/lib/tags'
+import { ShareButton } from '@/components/ShareButton'
+import { ComboBadge, ComboMeter, pageGlow } from '@/components/ComboFlame'
+import { sharePath } from '@/lib/share'
 import { chapterDone, resumeAt, type ChapterMarks } from '@/lib/chapterMarks'
 import { pageAt, pageCount } from '@/lib/pages'
 import { DAILY_GOAL_WORDS, levelFor, liveTotals, xpFrom, XP_PER_BOOK, type ReaderSnapshot } from '@/lib/progression'
@@ -754,6 +757,7 @@ export default function TypingClient({
             {/* Text */}
             {!showText ? (
               <CompletionCard
+                bookId={book.id}
                 title={book.title}
                 fresh={finished}
                 wpm={stats.wpm}
@@ -766,6 +770,9 @@ export default function TypingClient({
               />
             ) : (
               <div className="relative">
+                <div className="absolute -top-4 right-4 z-10">
+                  <ComboBadge combo={engine.combo} />
+                </div>
                 <textarea
                   ref={textareaRef}
                   aria-label="Typing input"
@@ -784,8 +791,10 @@ export default function TypingClient({
                   data-caret={look.caret}
                   data-smooth={prefs.smoothCaret ? '' : undefined}
                   onMouseDown={keepFocus}
+                  // The page warms up as the combo climbs
+                  style={{ boxShadow: pageGlow(engine.combo) ? `${pageGlow(engine.combo)}, var(--page-shadow)` : undefined }}
                   className={cn(
-                    'typing-box book-page relative max-h-[75vh] min-h-[320px] cursor-text select-none overflow-y-auto whitespace-pre-wrap break-words rounded-[4px] px-6 pb-7 pt-6 leading-[1.95] sm:px-14 sm:pt-8',
+                    'typing-box book-page relative max-h-[75vh] transition-shadow duration-500 min-h-[320px] cursor-text select-none overflow-y-auto whitespace-pre-wrap break-words rounded-[4px] px-6 pb-7 pt-6 leading-[1.95] sm:px-14 sm:pt-8',
                     fontClass,
                     SIZES[prefs.size],
                     focused && 'ring-2 ring-primary/15'
@@ -843,7 +852,7 @@ export default function TypingClient({
           <aside data-focus-hide className="flex flex-[1_1_260px] flex-col gap-4 lg:sticky lg:top-24">
             <section className="rounded-2xl border bg-card p-5">
               <h2 className="font-display text-lg font-semibold">This sitting</h2>
-              <div className="mt-4 grid grid-cols-3 gap-3 tabular-nums">
+              <div className="mt-4 grid grid-cols-2 gap-3 tabular-nums">
                 <div title={`Net words per minute this session${stats.recentWpm !== null ? ` · ${Math.round(stats.recentWpm)} over the last few seconds` : ''}`}>
                   <div className="font-display text-[28px] font-semibold leading-none text-primary">{stats.wpm === null ? '–' : Math.round(stats.wpm)}</div>
                   <div className="mt-1.5 text-xs text-muted-foreground">wpm</div>
@@ -854,10 +863,9 @@ export default function TypingClient({
                   </div>
                   <div className="mt-1.5 text-xs text-muted-foreground">accuracy</div>
                 </div>
-                <div title={`Correct keys in a row. Your best this session: ${engine.bestCombo}`}>
-                  <div className={cn('font-display text-[28px] font-semibold leading-none', engine.combo >= 25 ? 'text-gilt-ink' : 'text-foreground')}>×{engine.combo}</div>
-                  <div className="mt-1.5 text-xs text-muted-foreground">in a row</div>
-                </div>
+              </div>
+              <div className="mt-4 border-t pt-4">
+                <ComboMeter combo={engine.combo} best={engine.bestCombo} />
               </div>
               <p className="mt-4 flex flex-wrap gap-x-3 gap-y-1 border-t pt-3 text-xs text-muted-foreground tabular-nums">
                 <span title="Active typing time (pauses over 3s aren't counted)">{formatDuration(stats.activeMs)}</span>
@@ -1112,9 +1120,9 @@ function SettingsMenu({
 }
 
 function CompletionCard({
-  title, fresh, wpm, accuracy, activeMs, words, isGuest, firstFinish, onAgain,
+  bookId, title, fresh, wpm, accuracy, activeMs, words, isGuest, firstFinish, onAgain,
 }: {
-  title: string; fresh: boolean; wpm: number | null; accuracy: number | null; activeMs: number; words: number
+  bookId: string; title: string; fresh: boolean; wpm: number | null; accuracy: number | null; activeMs: number; words: number
   isGuest: boolean; firstFinish: boolean; onAgain: () => void
 }) {
   return (
@@ -1139,6 +1147,12 @@ function CompletionCard({
             <Button asChild variant="outline"><Link href="/leaderboard"><Trophy className="h-4 w-4" /> Leaderboard</Link></Button>
           )}
           <Button variant="outline" onClick={onAgain}><RotateCcw className="h-4 w-4" /> Type it again</Button>
+          {fresh && wpm !== null && wpm >= 1 && (
+            <ShareButton
+              text={`I just finished typing ${title} on BookType at ${Math.round(wpm)} WPM.`}
+              path={sharePath({ kind: 'book', bookId, wpm, accuracy: accuracy ?? 0 })}
+            />
+          )}
         </div>
         {isGuest && (
           <p className="mt-6 text-sm text-muted-foreground">

@@ -16,6 +16,7 @@ import { DEFAULT_DURATION, summarizeRun, TIMED_DURATIONS, type KeyEvent, type Ru
 import { RaceEngine } from '@/lib/typing/raceEngine'
 import { PassageText } from './PassageText'
 import { RunChart, RunNumbers, ShareButton } from './RunResults'
+import { sharePath } from '@/lib/share'
 import { Segmented } from './ModeSwitch'
 
 // Keep at least this much untyped text ahead of the caret
@@ -34,8 +35,12 @@ interface Result {
   newBest: boolean
 }
 
-export function TimedTest({ passages, modeSwitch }: { passages: Passage[]; modeSwitch: React.ReactNode }) {
-  const [duration, setDuration] = useState<TimedDuration>(DEFAULT_DURATION)
+export function TimedTest({
+  passages, modeSwitch, initialDuration,
+}: {
+  passages: Passage[]; modeSwitch: React.ReactNode; initialDuration?: TimedDuration
+}) {
+  const [duration, setDuration] = useState<TimedDuration>(initialDuration ?? DEFAULT_DURATION)
   const [phase, setPhase] = useState<Phase>('ready')
   const [now, setNow] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
@@ -386,7 +391,10 @@ function TimedResults({ result, duration, onRestart }: { result: Result; duratio
         <Button onClick={onRestart}>
           <RotateCcw className="h-4 w-4" /> Go again
         </Button>
-        <ShareButton text={`I typed ${wpm} WPM with ${Math.round(result.summary.accuracy)}% accuracy in a ${duration}-second test on BookType. Can you beat me?`} />
+        <ShareButton
+          text={`I typed ${wpm} WPM with ${Math.round(result.summary.accuracy)}% accuracy in a ${duration}-second test on BookType. Can you beat me?`}
+          path={sharePath({ kind: 'timed', seconds: duration, wpm: result.summary.wpm, accuracy: result.summary.accuracy })}
+        />
       </div>
       <p className="mt-4 text-xs text-muted-foreground">
         <kbd className="kbd">Tab</kbd> or <kbd className="kbd">Enter</kbd> go again
